@@ -508,7 +508,11 @@ export function useTokenMeta(tokenId: string, indexerName: string, indexerSymbol
         functionName: "symbol",
       },
     ],
-    query: { enabled: needsResolution && !!tokenId },
+    query: {
+      enabled: needsResolution && !!tokenId,
+      staleTime: Infinity,
+      gcTime: Infinity,
+    },
   });
 
   if (!needsResolution) {
@@ -556,7 +560,11 @@ export function useTokensMeta<T extends { id: string; name: string; symbol: stri
 
   const { data } = useReadContracts({
     contracts,
-    query: { enabled: contracts.length > 0 },
+    query: {
+      enabled: contracts.length > 0,
+      staleTime: Infinity,
+      gcTime: Infinity,
+    },
   });
 
   return useMemo(() => {
@@ -655,6 +663,8 @@ export function useAllMarkets(): {
     contracts: marketsContracts,
     query: {
       enabled: PREDICTION_MARKET_DEPLOYED && tokenIds.length > 0,
+      staleTime: 30_000,
+      refetchInterval: 30_000,
     },
   });
 
@@ -693,6 +703,8 @@ export function useAllMarkets(): {
     contracts: oddsContracts,
     query: {
       enabled: PREDICTION_MARKET_DEPLOYED && activeTokenIds.length > 0,
+      staleTime: 20_000,
+      refetchInterval: 20_000,
     },
   });
 
@@ -725,6 +737,8 @@ export function useAllMarkets(): {
     contracts: userBetContracts,
     query: {
       enabled: !!userAddress && userBetContracts.length > 0,
+      staleTime: 30_000,
+      refetchInterval: 30_000,
     },
   });
 
@@ -884,7 +898,11 @@ export function useMarket(tokenId: string): {
 
   const { data, isLoading } = useReadContracts({
     contracts,
-    query: { enabled: contracts.length > 0 },
+    query: {
+      enabled: contracts.length > 0,
+      staleTime: 15_000,
+      refetchInterval: 15_000,
+    },
   });
 
   const market = useMemo<MarketEntity | null>(() => {

@@ -50,7 +50,11 @@ export function TradePanel({
   /* ── Balances ── */
   const { data: monBalance } = useBalance({
     address,
-    query: { enabled: !!address },
+    query: {
+      enabled: !!address,
+      staleTime: 30_000,
+      refetchInterval: 30_000,
+    },
   });
 
   const { data: tokenBalanceRaw } = useReadContract({
@@ -58,7 +62,11 @@ export function TradePanel({
     abi: ERC20ABI,
     functionName: "balanceOf",
     args: address ? [address] : undefined,
-    query: { enabled: !!address && !!tokenId },
+    query: {
+      enabled: !!address && !!tokenId,
+      staleTime: 30_000,
+      refetchInterval: 30_000,
+    },
   });
   const tokenBalance = (tokenBalanceRaw as bigint) ?? 0n;
 

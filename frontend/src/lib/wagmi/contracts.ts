@@ -1,6 +1,6 @@
 "use client";
 
-import { useReadContract, useWriteContract } from "wagmi";
+import { useReadContract, useReadContracts, useWriteContract } from "wagmi";
 import { type Abi } from "viem";
 
 /* ──────────────────────────────────────────────────────────────────────────────── */
@@ -838,31 +838,41 @@ export function useTokenPair(tokenAddress: `0x${string}`) {
 /**
  * Read LickPair reserves and derive sorted (reserveWmon, reserveToken).
  * Returns null values when the pair address is not yet known.
+ * Uses a single grouped useReadContracts call to batch getReserves + token0.
  */
 export function usePairReserves(
   pairAddress: `0x${string}` | undefined,
   _tokenAddress: `0x${string}`
 ) {
-  const { data: reservesRaw } = useReadContract({
-    address: pairAddress,
-    abi: LickPairABI,
-    functionName: "getReserves",
-    // 15s — DEX reserves change less often than pre-graduation curve state
-    query: { enabled: !!pairAddress, refetchInterval: 15_000 },
+  const { data } = useReadContracts({
+    contracts: [
+      {
+        address: pairAddress,
+        abi: LickPairABI,
+        functionName: "getReserves",
+      },
+      {
+        address: pairAddress,
+        abi: LickPairABI,
+        functionName: "token0",
+      },
+    ],
+    query: {
+      enabled: !!pairAddress,
+      staleTime: 15_000,
+      refetchInterval: 15_000,
+    },
   });
-  const { data: token0Raw } = useReadContract({
-    address: pairAddress,
-    abi: LickPairABI,
-    functionName: "token0",
-    query: { enabled: !!pairAddress },
-  });
+
+  const reservesRaw = data?.[0]?.result as [bigint, bigint, number] | undefined;
+  const token0Raw = data?.[1]?.result as `0x${string}` | undefined;
 
   if (!reservesRaw || !token0Raw) {
     return { reserveWmon: 0n, reserveToken: 0n, dexPriceMonPerToken: 0 };
   }
 
-  const [r0, r1] = reservesRaw as [bigint, bigint, number];
-  const token0 = token0Raw as `0x${string}`;
+  const [r0, r1] = reservesRaw;
+  const token0 = token0Raw;
 
   // Sort: which reserve corresponds to WMON and which to the LickToken
   const [reserveWmon, reserveToken] =

@@ -1,6 +1,6 @@
 "use client";
 
-import { http } from "wagmi";
+import { fallback, http } from "wagmi";
 import { getDefaultConfig } from "@rainbow-me/rainbowkit";
 import { defineChain } from "viem";
 
@@ -21,6 +21,11 @@ const monadTestnetChain = defineChain({
   blockExplorers: {
     default: { name: "Monad Testnet Explorer", url: "https://testnet.monadexplorer.com" },
   },
+  contracts: {
+    multicall3: {
+      address: "0xcA11bde05977b3631167028862bE2a173976CA11",
+    },
+  },
   testnet: true,
 });
 
@@ -37,6 +42,11 @@ const monadChain = defineChain({
   },
   blockExplorers: {
     default: { name: "Monad Explorer", url: "https://monadexplorer.com" },
+  },
+  contracts: {
+    multicall3: {
+      address: "0xcA11bde05977b3631167028862bE2a173976CA11",
+    },
   },
 });
 
@@ -58,12 +68,20 @@ if (!projectId) {
   );
 }
 
-// ─── RPC request batching ─────────────────────────────────────────────────────
+// ─── RPC request batching & fallback ──────────────────────────────────────────
 // Coalesces many independent eth_call/eth_getBalance requests fired in the same
 // tick (e.g. useBondingCurveRead's 8 reads, holder/holdings balanceOf multicalls,
 // name()/symbol() resolution) into a single HTTP round-trip via JSON-RPC batching.
 // `wait: 0` flushes on the next microtask so it doesn't add perceptible latency.
-const transportBatchConfig = { batch: { wait: 0 } };
+// Viem fallback transport ensures seamless automatic failover if the primary RPC
+// hits rate limits or experiences downtime.
+const transportBatchConfig = { batch: { wait: 0 }, retryCount: 2 };
+
+const testnetPrimaryRpc = process.env.NEXT_PUBLIC_MONAD_TESTNET_RPC || "https://testnet-rpc.monad.xyz";
+const testnetFallbackRpc = "https://testnet-rpc.monad.xyz";
+
+const mainnetPrimaryRpc = process.env.NEXT_PUBLIC_MONAD_RPC || "https://rpc.monad.xyz";
+const mainnetFallbackRpc = "https://rpc.monad.xyz";
 
 export const wagmiConfig = getDefaultConfig({
   appName: "Lickfun.xyz",
@@ -71,20 +89,21 @@ export const wagmiConfig = getDefaultConfig({
   // Only the active chain — testnet removed from mainnet builds (P3-7)
   chains: [activeChain],
   ssr: true,
-  // wagmi's `useReadContracts` automatically groups reads via viem's multicall
-  // batching when the chain has a `multicall3` contract configured — see viem's
-  // built-in chain definitions. Our custom `defineChain` calls above don't set
-  // one, so wagmi falls back to firing one request per call; the JSON-RPC-level
-  // `batch` option below still coalesces those into fewer HTTP round-trips.
   transports: {
-    [monadTestnetChain.id]: http(
-      process.env.NEXT_PUBLIC_MONAD_TESTNET_RPC || "https://testnet-rpc.monad.xyz",
-      transportBatchConfig
-    ),
-    [monadChain.id]: http(
-      process.env.NEXT_PUBLIC_MONAD_RPC || "https://rpc.monad.xyz",
-      transportBatchConfig
-    ),
+    [monadTestnetChain.id]:
+      testnetPrimaryRpc !== testnetFallbackRpc
+        ? fallback([
+            http(testnetPrimaryRpc, transportBatchConfig),
+            http(testnetFallbackRpc, transportBatchConfig),
+          ])
+        : http(testnetPrimaryRpc, transportBatchConfig),
+    [monadChain.id]:
+      mainnetPrimaryRpc !== mainnetFallbackRpc
+        ? fallback([
+            http(mainnetPrimaryRpc, transportBatchConfig),
+            http(mainnetFallbackRpc, transportBatchConfig),
+          ])
+        : http(mainnetPrimaryRpc, transportBatchConfig),
   },
 });
 

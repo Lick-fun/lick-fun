@@ -87,7 +87,7 @@ export function useTokenHolders(
   const enabled = !!tokenId;
   const tokenLower = tokenId.toLowerCase();
 
-  // Step 1: Fetch all unique trader addresses
+  // Step 1: Fetch unique trader addresses (capped to top 150 most recent traders to bound multicall cost)
   const tradersQuery = useQuery({
     queryKey: ["token-traders", tokenLower],
     enabled,
@@ -95,10 +95,13 @@ export function useTokenHolders(
       const client = getGraphQLClient();
       const res = await client.request<{ Trade: { trader: string }[] }>(
         QUERY_TRADERS_BY_TOKEN,
-        { tokenId: tokenLower, limit: 2000 }
+        { tokenId: tokenLower, limit: 500 }
       );
       const seen = new Set<string>();
-      for (const t of res.Trade ?? []) seen.add(t.trader.toLowerCase());
+      for (const t of res.Trade ?? []) {
+        seen.add(t.trader.toLowerCase());
+        if (seen.size >= 150) break;
+      }
       return Array.from(seen);
     },
     staleTime: 45_000,
@@ -147,6 +150,7 @@ export function useTokenHolders(
     contracts: balanceContracts,
     query: {
       enabled: balanceContracts.length > 0,
+      staleTime: 30_000,
       refetchInterval: 45_000,
     },
   });

@@ -1,4 +1,35 @@
-# Session Memory — 2026-07-17 (newest) — Alchemy origin-restriction broke keeper/server RPC (post-deploy fix)
+# Session Memory — 2026-08-23 (newest) — Sitewide RPC Optimization & Envio Indexer Free-Plan Recovery
+
+## Task: Sitewide RPC Optimization + Indexer Endpoint Update
+
+### 1. Envio Indexer Redeployment (Free-Plan Deletion Recovery)
+- Old Envio GraphQL indexer (`a49668b`) was deleted after exceeding free-plan limits.
+- Redeployed via Envio auto-deploy on git push to main; updated all references to new endpoint hash `062fd48`.
+- Updated `frontend/.env.local`, `telegram-bot/src/config.ts`, `telegram-bot/.env.example`, `README.md`, and local RAG references.
+
+### 2. Sitewide RPC Optimizations
+- **Transport & Failover Layer (`frontend/src/lib/wagmi/config.ts`)**:
+  - Configured Multicall3 contract address (`0xcA11bde05977b3631167028862bE2a173976CA11`) across Monad mainnet (chain 143) and testnet (chain 10143) chain definitions.
+  - Wrapped primary HTTP transports in Viem's `fallback()` mechanism to fail over between Alchemy and public RPC endpoints if rate limits or network errors occur.
+  - Maintained `batch: { wait: 0 }` microtask coalescing with defensive retry parameters (`retryCount: 2`).
+- **Static Token Metadata Caching (`frontend/src/lib/hooks/useData.ts`)**:
+  - Configured `staleTime: Infinity` and `gcTime: Infinity` on `useTokenMeta` and `useTokensMeta`. Immutable token metadata (`name()`, `symbol()`) is read from chain at most once per session.
+- **Prediction Market Multicall Tuning (`frontend/src/lib/hooks/useData.ts`)**:
+  - Set `staleTime: 30_000` / `refetchInterval: 30_000` for `markets` and `userBets` reads, and `staleTime: 20_000` / `refetchInterval: 20_000` for `getOdds` in `useAllMarkets`.
+  - Set `staleTime: 15_000` / `refetchInterval: 15_000` for single-market reads in `useMarket`.
+- **DEX Pair Reserves Read Consolidation (`frontend/src/lib/wagmi/contracts.ts`)**:
+  - Consolidated separate `getReserves` and `token0` calls in `usePairReserves` into a single grouped `useReadContracts` multicall with `staleTime: 15_000` / `refetchInterval: 15_000`.
+- **Holder Multicall Batching & Balance Queries (`frontend/src/lib/hooks/useTokenHolders.ts` & `frontend/src/components/token/TradePanel.tsx`)**:
+  - Capped trader address query in `useTokenHolders` to top 150 unique traders to avoid large arrays in `balanceOf` multicalls.
+  - Aligned native MON and token balance queries in `TradePanel.tsx` with explicit `staleTime: 30_000` / `refetchInterval: 30_000`.
+
+### Verification
+- `pnpm exec tsc --noEmit` in `frontend/` ran clean with zero errors.
+- `next build` compiled all 17 static and dynamic pages with 0 errors.
+
+---
+
+# Session Memory — 2026-07-17 — Alchemy origin-restriction broke keeper/server RPC (post-deploy fix)
 
 ## Task: Fix production incident right after the RPC optimization deploy below.
 
