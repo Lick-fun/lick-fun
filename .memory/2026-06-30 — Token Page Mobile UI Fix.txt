@@ -1,0 +1,66 @@
+# 2026-06-30 — Token Page Mobile UI Fix
+
+# Context
+# User reported "we need to fix UI on mobile. It's very bad, in particular the
+# token trading pages". Audited `frontend/src/app/token/[id]/page.tsx`.
+
+# Three root causes found
+# 1. The page wrapper used `pl-sidebar` (constant 291px left padding) on every
+#    screen size, even though the desktop Sidebar component is `hidden lg:flex`.
+#    Result: on mobile, the entire page was pushed 291px off-screen.
+# 2. The two-column desktop layout (`flex` with a fixed `w-[340px] shrink-0`
+#    right column) was being crammed into a ~390px mobile viewport, making
+#    the chart and trade panel overlap unreadably.
+# 3. The Trades and Holders tables had 6/5 columns with no responsive hiding
+#    and `px-4` cell padding designed for desktop.
+
+# Fix shipped (commit 5e02dd0, 1 file, 30+/30-)
+# File: `frontend/src/app/token/[id]/page.tsx`
+
+# - All 4 page wrappers (main, loading, error, not-found):
+#     pl-sidebar pr-4  ->  px-4 lg:pl-sidebar lg:pr-4
+# - Main layout:
+#     flex gap-4 items-start  ->  flex flex-col lg:flex-row gap-4 items-start
+# - Left column (header + chart + trades/holders):
+#     flex-1 min-w-0  ->  flex-1 min-w-0 w-full space-y-3 order-2 lg:order-1
+# - Right column (TradePanel + info cards + market):
+#     w-[340px] shrink-0  ->  w-full lg:w-[340px] lg:shrink-0 order-1 lg:order-2
+# - Page bottom padding: pb-20  ->  pb-24 lg:pb-20
+#   (so content doesn't sit under the mobile BottomNav)
+# - Trades table: px-4 -> px-3 sm:px-4, USD column hidden sm:table-cell
+# - Holders table: px-4 -> px-3 sm:px-4, Value column hidden sm:table-cell
+
+# TradePanel ordered first on mobile (`order-1`) so the buy/sell surface
+# appears above the chart and trades/holders table. Users come to a token page
+# to trade, not to stare at the chart first.
+
+# Files audited and intentionally left alone
+# - `frontend/src/app/discover/page.tsx` — uses `px-5`, not `pl-sidebar`. Fine.
+# - `frontend/src/components/layout/Header.tsx` — already `hidden lg:flex` on
+#   the desktop nav, search, and Profile link. The empty `<div className="flex
+#   items-center gap-2 lg:hidden ml-auto" />` on line 100 is intentional (it
+#   keeps the WalletMenu right-aligned on mobile).
+# - `frontend/src/components/layout/BottomNav.tsx` — already `lg:hidden
+#   fixed` for mobile, `z-50` so it floats above content.
+# - `frontend/src/components/token/TradePanel.tsx` — uses fluid `w-full` on
+#   the outer card; layout is fine. The only mobile consideration worth
+#   checking later is the slippage dropdown (`absolute right-0 top-full`)
+#   which is fine for this card width.
+
+# Audit checklist for the rest of the app (run periodically)
+# grep -rn 'pl-sidebar\|ml-sidebar' frontend/src/app
+#   -> should be `lg:pl-sidebar` / `lg:ml-sidebar` in any page with mobile support
+# grep -rn 'w-\[\d\+px\] shrink-0' frontend/src/app
+#   -> should have a `w-full ` prefix on mobile
+# For tables: look for any `<th>` / `<td>` that has more than 3-4 columns and
+#   no `hidden sm:table-cell` / `hidden md:table-cell` on non-essential columns.
+
+# Future work (not done now, low priority)
+# - Profile page (`app/profile/[address]/page.tsx`) — has a `max-w` and uses
+#   normal padding, but the holdings/created lists may want the same column
+#   hiding pass.
+# - Markets page — the 3-col grid becomes 1-col on mobile (via `lg:grid-cols-3`)
+#   but the leaderboard rows and market cards could be tightened.
+# - Create page — the form is already a single column, mostly fine. The fee
+#   selector card has 4 destination rows that may overflow on very small
+#   screens (<360px).

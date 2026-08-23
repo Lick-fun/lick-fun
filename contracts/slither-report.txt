@@ -1,0 +1,763 @@
+﻿python : 'forge clean' running (wd: 
+C:\Users\ricky\Documents\Lick.fun\contracts)
+At line:1 char:15
++ ...  contracts; python -m slither . --exclude-dependencies --filter-paths ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ('forge clean' r....fun\contracts) 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+'forge config --json' running
+'forge build --build-info --skip ./test/** ./script/** --force' running (wd: 
+C:\Users\ricky\Documents\Lick.fun\contracts)
+INFO:Detectors:
+Detector: arbitrary-send-erc20
+GraduationRouter.migrateLiquidity(address) (src/GraduationRouter.sol#101-171) 
+uses arbitrary from in transferFrom: 
+IERC20(token).safeTransferFrom(curve,address(this),tokenBalance) 
+(src/GraduationRouter.sol#123-126)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#arbitr
+ary-from-in-transferfrom
+INFO:Detectors:
+Detector: arbitrary-send-eth
+GraduationRouter.migrateLiquidity(address) (src/GraduationRouter.sol#101-171) 
+sends eth to arbitrary user
+	Dangerous calls:
+	- IWETH(weth).deposit{value: monAmount}() (src/GraduationRouter.sol#127-128)
+VaultBuybackBurn.execute(address) (src/VaultBuybackBurn.sol#152-203) sends eth 
+to arbitrary user
+	Dangerous calls:
+	- tokensBurned = IBondingCurveForBurn(curve).buy{value: amount}(minOut) 
+(src/VaultBuybackBurn.sol#185)
+	- tokensBurned = ILickRouterForBurn(lickRouter).swapExactETHForTokens{value: 
+amount}(token,minOut_scope_0,address(this),block.timestamp + 300) 
+(src/VaultBuybackBurn.sol#193-198)
+VaultBuybackBurnV2.execute(address) (src/VaultBuybackBurnV2.sol#171-228) sends 
+eth to arbitrary user
+	Dangerous calls:
+	- tokensBought = IBondingCurveForBurnV2(curve).buy{value: amount}(minOut) 
+(src/VaultBuybackBurnV2.sol#203)
+	- tokensBought = 
+ILickRouterForBurnV2(lickRouter).swapExactETHForTokens{value: 
+amount}(token,minOut_scope_0,address(this),block.timestamp + 300) 
+(src/VaultBuybackBurnV2.sol#213-218)
+VaultLPSupport.execute(address) (src/VaultLPSupport.sol#148-217) sends eth to 
+arbitrary user
+	Dangerous calls:
+	- tokensBought = ILickRouterForLP(lickRouter).swapExactETHForTokens{value: 
+half}(token,minOut,address(this),block.timestamp + 300) 
+(src/VaultLPSupport.sol#167-170)
+	- IWMONVault(wmon).deposit{value: wmonHave}() (src/VaultLPSupport.sol#177)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#functi
+ons-that-send-ether-to-arbitrary-destinations
+INFO:Detectors:
+Detector: weak-prng
+LickPair._update(uint256,uint256,uint112,uint112) (src/LickPair.sol#220-230) 
+uses a weak PRNG: "blockTimestamp = uint32(block.timestamp % 2 ** 32) 
+(src/LickPair.sol#221-223)" 
+Reference: 
+https://github.com/crytic/slither/wiki/Detector-Documentation#weak-PRNG
+INFO:Detectors:
+Detector: reentrancy-eth
+Reentrancy in VaultLPSupport.execute(address) (src/VaultLPSupport.sol#148-217):
+	External calls:
+	- tokensBought = ILickRouterForLP(lickRouter).swapExactETHForTokens{value: 
+half}(token,minOut,address(this),block.timestamp + 300) 
+(src/VaultLPSupport.sol#167-170)
+	- IWMONVault(wmon).deposit{value: wmonHave}() (src/VaultLPSupport.sol#177)
+	- lpBurned = ILickPairForLP(pair).mint(BURN_ADDRESS) 
+(src/VaultLPSupport.sol#203-204)
+	- IWMONVault(wmon).withdraw(wmonDust) (src/VaultLPSupport.sol#210-211)
+	External calls sending eth:
+	- tokensBought = ILickRouterForLP(lickRouter).swapExactETHForTokens{value: 
+half}(token,minOut,address(this),block.timestamp + 300) 
+(src/VaultLPSupport.sol#167-170)
+	- IWMONVault(wmon).deposit{value: wmonHave}() (src/VaultLPSupport.sol#177)
+	State variables written after the call(s):
+	- pendingLP[token] += monDust (src/VaultLPSupport.sol#216)
+	VaultLPSupport.pendingLP (src/VaultLPSupport.sol#82-84) can be used in cross 
+function reentrancies:
+	- VaultLPSupport.pendingLP (src/VaultLPSupport.sol#82-84)
+	- VaultLPSupport.receiveForToken(address) (src/VaultLPSupport.sol#127-131)
+Reentrancy in GraduationRouter.migrateLiquidity(address) 
+(src/GraduationRouter.sol#101-171):
+	External calls:
+	- bc.approveMigration() (src/GraduationRouter.sol#122)
+	- IWETH(weth).deposit{value: monAmount}() (src/GraduationRouter.sol#127-128)
+	- pair = LickFactory(dexFactory).createPair(token,weth) 
+(src/GraduationRouter.sol#134-135)
+	- LickPair(pair).skim(address(0xdead)) (src/GraduationRouter.sol#152)
+	- lpAmount = LickPair(pair).mint(address(this)) 
+(src/GraduationRouter.sol#160-161)
+	External calls sending eth:
+	- IWETH(weth).deposit{value: monAmount}() (src/GraduationRouter.sol#127-128)
+	State variables written after the call(s):
+	- tokenToPair[token] = pair (src/GraduationRouter.sol#165)
+	GraduationRouter.tokenToPair (src/GraduationRouter.sol#53) can be used in 
+cross function reentrancies:
+	- GraduationRouter.tokenToPair (src/GraduationRouter.sol#53)
+Reentrancy in FeeRouter.receiveCreatorFee(address) (src/FeeRouter.sol#261-333):
+	External calls:
+	- (ok,None) = config.creator.call{value: creatorShare}() 
+(src/FeeRouter.sol#277-278)
+	- IFeeVault(lpSupportVault).receiveForToken{value: lpShare}(token) 
+(src/FeeRouter.sol#293-298)
+	State variables written after the call(s):
+	- pendingWithdrawals[lpSupportVault] += lpShare (src/FeeRouter.sol#295-296)
+	FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46) can be used in cross 
+function reentrancies:
+	- FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46)
+Reentrancy in FeeRouter.receiveCreatorFee(address) (src/FeeRouter.sol#261-333):
+	External calls:
+	- (ok,None) = config.creator.call{value: creatorShare}() 
+(src/FeeRouter.sol#277-278)
+	- (ok_scope_0,None) = lpSupportVault.call{value: lpShare}() 
+(src/FeeRouter.sol#298-299)
+	State variables written after the call(s):
+	- pendingWithdrawals[lpSupportVault] += lpShare (src/FeeRouter.sol#300-301)
+	FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46) can be used in cross 
+function reentrancies:
+	- FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46)
+Reentrancy in FeeRouter.receiveCreatorFee(address) (src/FeeRouter.sol#261-333):
+	External calls:
+	- (ok,None) = config.creator.call{value: creatorShare}() 
+(src/FeeRouter.sol#277-278)
+	- IFeeVault(lpSupportVault).receiveForToken{value: lpShare}(token) 
+(src/FeeRouter.sol#293-298)
+	- (ok_scope_0,None) = lpSupportVault.call{value: lpShare}() 
+(src/FeeRouter.sol#298-299)
+	- IFeeVault(buybackBurnVault).receiveForToken{value: buybackShare}(token) 
+(src/FeeRouter.sol#307-316)
+	State variables written after the call(s):
+	- pendingWithdrawals[buybackBurnVault] += buybackShare 
+(src/FeeRouter.sol#313-314)
+	FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46) can be used in cross 
+function reentrancies:
+	- FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46)
+Reentrancy in FeeRouter.receiveCreatorFee(address) (src/FeeRouter.sol#261-333):
+	External calls:
+	- (ok,None) = config.creator.call{value: creatorShare}() 
+(src/FeeRouter.sol#277-278)
+	- IFeeVault(lpSupportVault).receiveForToken{value: lpShare}(token) 
+(src/FeeRouter.sol#293-298)
+	- (ok_scope_0,None) = lpSupportVault.call{value: lpShare}() 
+(src/FeeRouter.sol#298-299)
+	- (ok_scope_1,None) = buybackBurnVault.call{value: buybackShare}() 
+(src/FeeRouter.sol#316-317)
+	State variables written after the call(s):
+	- pendingWithdrawals[buybackBurnVault] += buybackShare 
+(src/FeeRouter.sol#318-319)
+	FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46) can be used in cross 
+function reentrancies:
+	- FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46)
+Reentrancy in FeeRouter.receiveCreatorFee(address) (src/FeeRouter.sol#261-333):
+	External calls:
+	- (ok,None) = config.creator.call{value: creatorShare}() 
+(src/FeeRouter.sol#277-278)
+	- IFeeVault(lpSupportVault).receiveForToken{value: lpShare}(token) 
+(src/FeeRouter.sol#293-298)
+	- (ok_scope_0,None) = lpSupportVault.call{value: lpShare}() 
+(src/FeeRouter.sol#298-299)
+	- IFeeVault(buybackBurnVault).receiveForToken{value: buybackShare}(token) 
+(src/FeeRouter.sol#307-316)
+	- (ok_scope_1,None) = buybackBurnVault.call{value: buybackShare}() 
+(src/FeeRouter.sol#316-317)
+	- (ok_scope_2,None) = config.giftRecipient.call{value: giftShare}() 
+(src/FeeRouter.sol#324-325)
+	State variables written after the call(s):
+	- pendingWithdrawals[config.giftRecipient] += giftShare 
+(src/FeeRouter.sol#326)
+	FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46) can be used in cross 
+function reentrancies:
+	- FeeRouter.pendingWithdrawals (src/FeeRouter.sol#45-46)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentr
+ancy-vulnerabilities-1
+INFO:Detectors:
+Detector: unchecked-transfer
+Factory.createToken(string,string,address,uint256) (src/Factory.sol#111-150) 
+ignores return value by tok.transfer(curveAddr,tok.totalSupply()) 
+(src/Factory.sol#137)
+Factory.createTokenWithPreset(string,string,address,uint256,FeeRouter.Preset) 
+(src/Factory.sol#165-210) ignores return value by 
+tok.transfer(curveAddr,tok.totalSupply()) (src/Factory.sol#188-190)
+Factory.createTokenWithCustomConfig(string,string,address,uint256,uint256,uint2
+56,uint256,uint256,address) (src/Factory.sol#229-283) ignores return value by 
+tok.transfer(curveAddr,tok.totalSupply()) (src/Factory.sol#254-255)
+VestingController.createAllocation(address,address,uint256,VestingController.Ti
+er,uint256) (src/VestingController.sol#175-207) ignores return value by 
+IERC20(token).transferFrom(msg.sender,address(this),totalAmount) 
+(src/VestingController.sol#201-203)
+VestingController.claim(address) (src/VestingController.sol#216-229) ignores 
+return value by IERC20(token).transfer(alloc.beneficiary,amount) 
+(src/VestingController.sol#229)
+VestingController.lockLPTokens(address,address,uint256,uint256,address) 
+(src/VestingController.sol#257-284) ignores return value by 
+IERC20(pair).transferFrom(msg.sender,address(this),lpAmount) 
+(src/VestingController.sol#270-271)
+VestingController.withdrawLP(address) (src/VestingController.sol#297-308) 
+ignores return value by IERC20(pair).transfer(recipient,amount) 
+(src/VestingController.sol#305)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#unchec
+ked-transfer
+INFO:Detectors:
+Detector: divide-before-multiply
+IdleLaunchpad.currentRatePerSec(address) (src/IdleLaunchpad.sol#143-154) 
+performs a multiplication on the result of a division:
+	- rate = (flat * marketingMultiplierBps) / BPS_DENOM 
+(src/IdleLaunchpad.sol#151)
+	- rate = (rate * prestigeBps) / BPS_DENOM (src/IdleLaunchpad.sol#152)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#divide
+-before-multiply
+INFO:Detectors:
+Detector: incorrect-equality
+BondingCurve.getAntiSnipingPenaltyBps() (src/BondingCurve.sol#273-286) uses a 
+dangerous strict equality:
+	- elapsed == 0 (src/BondingCurve.sol#275)
+BondingCurve.getAntiSnipingPenaltyBps() (src/BondingCurve.sol#273-286) uses a 
+dangerous strict equality:
+	- elapsed == 1 (src/BondingCurve.sol#276)
+BondingCurve.getAntiSnipingPenaltyBps() (src/BondingCurve.sol#273-286) uses a 
+dangerous strict equality:
+	- elapsed == 2 (src/BondingCurve.sol#276-277)
+BondingCurve.getAntiSnipingPenaltyBps() (src/BondingCurve.sol#273-286) uses a 
+dangerous strict equality:
+	- elapsed == 3 (src/BondingCurve.sol#278-279)
+BondingCurve.getAntiSnipingPenaltyBps() (src/BondingCurve.sol#273-286) uses a 
+dangerous strict equality:
+	- elapsed == 4 (src/BondingCurve.sol#280-281)
+BondingCurve.getAntiSnipingPenaltyBps() (src/BondingCurve.sol#273-286) uses a 
+dangerous strict equality:
+	- elapsed == 5 (src/BondingCurve.sol#282-283)
+IdleLaunchpad._ensureStarted(address) (src/IdleLaunchpad.sol#206-210) uses a 
+dangerous strict equality:
+	- players[player].lastClaimed == 0 (src/IdleLaunchpad.sol#207)
+LickPair.burn(address) (src/LickPair.sol#123-146) uses a dangerous strict 
+equality:
+	- amount0 == 0 || amount1 == 0 (src/LickPair.sol#135-136)
+LickPair.mint(address) (src/LickPair.sol#89-115) uses a dangerous strict 
+equality:
+	- amount0 == 0 || amount1 == 0 (src/LickPair.sol#96)
+LickPair.mint(address) (src/LickPair.sol#89-115) uses a dangerous strict 
+equality:
+	- _totalSupply == 0 (src/LickPair.sol#99)
+LickPair.mint(address) (src/LickPair.sol#89-115) uses a dangerous strict 
+equality:
+	- liquidity == 0 (src/LickPair.sol#107)
+LickPair.swap(uint256,uint256,address,bytes) (src/LickPair.sol#157-189) uses a 
+dangerous strict equality:
+	- amount0In == 0 && amount1In == 0 (src/LickPair.sol#178)
+VestingController.claim(address) (src/VestingController.sol#216-229) uses a 
+dangerous strict equality:
+	- balance == 0 (src/VestingController.sol#221-222)
+VestingController.claim(address) (src/VestingController.sol#216-229) uses a 
+dangerous strict equality:
+	- amount == 0 (src/VestingController.sol#225-226)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#danger
+ous-strict-equalities
+INFO:Detectors:
+Detector: reentrancy-no-eth
+Reentrancy in LickFactory.createPair(address,address) 
+(src/LickFactory.sol#83-102):
+	External calls:
+	- LickPair(pair).initialize(token0,token1) (src/LickFactory.sol#95-97)
+	State variables written after the call(s):
+	- getPair[token0][token1] = pair (src/LickFactory.sol#97)
+	LickFactory.getPair (src/LickFactory.sol#15-16) can be used in cross function 
+reentrancies:
+	- LickFactory.createPair(address,address) (src/LickFactory.sol#83-102)
+	- LickFactory.getPair (src/LickFactory.sol#15-16)
+	- getPair[token1][token0] = pair (src/LickFactory.sol#99)
+	LickFactory.getPair (src/LickFactory.sol#15-16) can be used in cross function 
+reentrancies:
+	- LickFactory.createPair(address,address) (src/LickFactory.sol#83-102)
+	- LickFactory.getPair (src/LickFactory.sol#15-16)
+Reentrancy in 
+VestingController.lockLPTokens(address,address,uint256,uint256,address) 
+(src/VestingController.sol#257-284):
+	External calls:
+	- IERC20(pair).transferFrom(msg.sender,address(this),lpAmount) 
+(src/VestingController.sol#270-271)
+	State variables written after the call(s):
+	- tokenLPLocks[token] = 
+LockedLP({pair:pair,amount:lpAmount,lockEnd:block.timestamp + 
+lockDuration,tier:lockTier,creator:_creator}) 
+(src/VestingController.sol#276-280)
+	VestingController.tokenLPLocks (src/VestingController.sol#53) can be used in 
+cross function reentrancies:
+	- VestingController.tokenLPLocks (src/VestingController.sol#53)
+Reentrancy in LickPair.swap(uint256,uint256,address,bytes) 
+(src/LickPair.sol#157-189):
+	External calls:
+	- IUniswapV2Callee(to).uniswapV2Call(msg.sender,amount0Out,amount1Out,data) 
+(src/LickPair.sol#166-167)
+	State variables written after the call(s):
+	- _update(balance0,balance1,_reserve0,_reserve1) (src/LickPair.sol#187-188)
+		- blockTimestampLast = blockTimestamp (src/LickPair.sol#229)
+	LickPair.blockTimestampLast (src/LickPair.sol#31-32) can be used in cross 
+function reentrancies:
+	- LickPair.getReserves() (src/LickPair.sol#75-79)
+	- _update(balance0,balance1,_reserve0,_reserve1) (src/LickPair.sol#187-188)
+		- reserve0_ = uint112(balance0) (src/LickPair.sol#228-229)
+	LickPair.reserve0_ (src/LickPair.sol#28-30) can be used in cross function 
+reentrancies:
+	- LickPair.getReserves() (src/LickPair.sol#75-79)
+	- _update(balance0,balance1,_reserve0,_reserve1) (src/LickPair.sol#187-188)
+		- reserve1_ = uint112(balance1) (src/LickPair.sol#229)
+	LickPair.reserve1_ (src/LickPair.sol#30) can be used in cross function 
+reentrancies:
+	- LickPair.getReserves() (src/LickPair.sol#75-79)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentr
+ancy-vulnerabilities-2
+INFO:Detectors:
+Detector: uninitialized-local
+PredictionMarket.withdrawRefund(address).refund 
+(src/PredictionMarket.sol#261-262) is a local variable never initialized
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#uninit
+ialized-local-variables
+INFO:Detectors:
+Detector: unused-return
+GraduationRouter.migrateLiquidity(address) (src/GraduationRouter.sol#101-171) 
+ignores return value by (r0,r1,None) = LickPair(pair).getReserves() 
+(src/GraduationRouter.sol#145-146)
+LickRouter.swapExactETHForTokens(address,uint256,address,uint256) 
+(src/LickRouter.sol#137-178) ignores return value by (reserve0,reserve1,None) 
+= ILickPair(pair).getReserves() (src/LickRouter.sol#157-160)
+LickRouter.swapExactTokensForETH(address,uint256,uint256,address,uint256) 
+(src/LickRouter.sol#193-234) ignores return value by (reserve0,reserve1,None) 
+= ILickPair(pair).getReserves() (src/LickRouter.sol#209-211)
+VaultBuybackBurn._quoteSwap(address,address,uint256) 
+(src/VaultBuybackBurn.sol#208-221) ignores return value by (r0,r1,None) = 
+ILickPairForBurn(pair).getReserves() (src/VaultBuybackBurn.sol#212-214)
+VaultBuybackBurnV2._quoteSwap(address,address,uint256) 
+(src/VaultBuybackBurnV2.sol#231-240) ignores return value by (r0,r1,None) = 
+ILickPairForBurnV2(pair).getReserves() (src/VaultBuybackBurnV2.sol#232)
+VaultLPSupport._reserves(address,address) (src/VaultLPSupport.sol#219-231) 
+ignores return value by (r0,r1,None) = ILickPairForLP(pair).getReserves() 
+(src/VaultLPSupport.sol#226)
+VaultLPSupport._reservesRaw(address,address,bool) 
+(src/VaultLPSupport.sol#233-243) ignores return value by (r0,r1,None) = 
+ILickPairForLP(pair).getReserves() (src/VaultLPSupport.sol#238-239)
+Reference: 
+https://github.com/crytic/slither/wiki/Detector-Documentation#unused-return
+INFO:Detectors:
+Detector: missing-zero-check
+BondingCurve.constructor(address,address,address,uint256,address)._graduationRo
+uter (src/BondingCurve.sol#119-120) lacks a zero-check on :
+		- graduationRouter = _graduationRouter (src/BondingCurve.sol#131-132)
+LickFactory.constructor(address)._graduationRouter (src/LickFactory.sol#44-46) 
+lacks a zero-check on :
+		- graduationRouter = _graduationRouter (src/LickFactory.sol#48)
+LickPair.initialize(address,address)._token0 (src/LickPair.sol#67) lacks a 
+zero-check on :
+		- token0 = _token0 (src/LickPair.sol#70)
+LickPair.initialize(address,address)._token1 (src/LickPair.sol#67) lacks a 
+zero-check on :
+		- token1 = _token1 (src/LickPair.sol#70)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#missin
+g-zero-address-validation
+INFO:Detectors:
+Detector: reentrancy-benign
+Reentrancy in LickFactory.createPair(address,address) 
+(src/LickFactory.sol#83-102):
+	External calls:
+	- LickPair(pair).initialize(token0,token1) (src/LickFactory.sol#95-97)
+	State variables written after the call(s):
+	- allPairs.push(pair) (src/LickFactory.sol#101)
+Reentrancy in Factory.createToken(string,string,address,uint256) 
+(src/Factory.sol#111-150):
+	External calls:
+	- tok.transfer(curveAddr,tok.totalSupply()) (src/Factory.sol#137)
+	- PredictionMarket(predictionMarket).createMarket(tokenAddr,curveAddr) 
+(src/Factory.sol#139-141)
+	State variables written after the call(s):
+	- tokenToCurve[tokenAddr] = curveAddr (src/Factory.sol#142)
+	- tokens.push(TokenInfo({token:tokenAddr,curve:curveAddr,creator:creatorAddres
+s,createdAt:block.timestamp})) (src/Factory.sol#143-148)
+Reentrancy in Factory.createTokenWithCustomConfig(string,string,address,uint256
+,uint256,uint256,uint256,uint256,address) (src/Factory.sol#229-283):
+	External calls:
+	- tok.transfer(curveAddr,tok.totalSupply()) (src/Factory.sol#254-255)
+	- curve.setFeeRouter(feeRouter) (src/Factory.sol#259-260)
+	- PredictionMarket(predictionMarket).createMarket(tokenAddr,curveAddr) 
+(src/Factory.sol#264-266)
+	State variables written after the call(s):
+	- tokenToCurve[tokenAddr] = curveAddr (src/Factory.sol#266-267)
+	- tokens.push(TokenInfo({token:tokenAddr,curve:curveAddr,creator:creatorAddres
+s,createdAt:block.timestamp})) (src/Factory.sol#267-271)
+Reentrancy in 
+Factory.createTokenWithPreset(string,string,address,uint256,FeeRouter.Preset) 
+(src/Factory.sol#165-210):
+	External calls:
+	- tok.transfer(curveAddr,tok.totalSupply()) (src/Factory.sol#188-190)
+	- curve.setFeeRouter(feeRouter) (src/Factory.sol#194)
+	- PredictionMarket(predictionMarket).createMarket(tokenAddr,curveAddr) 
+(src/Factory.sol#197-200)
+	State variables written after the call(s):
+	- tokenToCurve[tokenAddr] = curveAddr (src/Factory.sol#200)
+	- tokens.push(TokenInfo({token:tokenAddr,curve:curveAddr,creator:creatorAddres
+s,createdAt:block.timestamp})) (src/Factory.sol#200-205)
+Reentrancy in FeeRouter.receiveCreatorFee(address) (src/FeeRouter.sol#261-333):
+	External calls:
+	- (ok,None) = config.creator.call{value: creatorShare}() 
+(src/FeeRouter.sol#277-278)
+	State variables written after the call(s):
+	- pendingWithdrawals[config.creator] += creatorShare 
+(src/FeeRouter.sol#278-279)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentr
+ancy-vulnerabilities-3
+INFO:Detectors:
+Detector: reentrancy-events
+Reentrancy in LickFactory.createPair(address,address) 
+(src/LickFactory.sol#83-102):
+	External calls:
+	- LickPair(pair).initialize(token0,token1) (src/LickFactory.sol#95-97)
+	Event emitted after the call(s):
+	- PairCreated(token0,token1,pair,allPairs.length) (src/LickFactory.sol#102)
+Reentrancy in Factory.createToken(string,string,address,uint256) 
+(src/Factory.sol#111-150):
+	External calls:
+	- tok.transfer(curveAddr,tok.totalSupply()) (src/Factory.sol#137)
+	- PredictionMarket(predictionMarket).createMarket(tokenAddr,curveAddr) 
+(src/Factory.sol#139-141)
+	Event emitted after the call(s):
+	- TokenCreated(tokenAddr,curveAddr,creatorAddress) (src/Factory.sol#148-150)
+Reentrancy in Factory.createTokenWithCustomConfig(string,string,address,uint256
+,uint256,uint256,uint256,uint256,address) (src/Factory.sol#229-283):
+	External calls:
+	- tok.transfer(curveAddr,tok.totalSupply()) (src/Factory.sol#254-255)
+	- curve.setFeeRouter(feeRouter) (src/Factory.sol#259-260)
+	- PredictionMarket(predictionMarket).createMarket(tokenAddr,curveAddr) 
+(src/Factory.sol#264-266)
+	- FeeRouter(feeRouter).applyCustomConfig(tokenAddr,creatorAddress,creatorShare
+Bps,lpSupportBps,buybackBurnBps,giftBps,giftRecipient) 
+(src/Factory.sol#274-280)
+	Event emitted after the call(s):
+	- TokenCreated(tokenAddr,curveAddr,creatorAddress) (src/Factory.sol#282-283)
+Reentrancy in 
+Factory.createTokenWithPreset(string,string,address,uint256,FeeRouter.Preset) 
+(src/Factory.sol#165-210):
+	External calls:
+	- tok.transfer(curveAddr,tok.totalSupply()) (src/Factory.sol#188-190)
+	- curve.setFeeRouter(feeRouter) (src/Factory.sol#194)
+	- PredictionMarket(predictionMarket).createMarket(tokenAddr,curveAddr) 
+(src/Factory.sol#197-200)
+	- FeeRouter(feeRouter).applyPreset(tokenAddr,creatorAddress,preset) 
+(src/Factory.sol#206-208)
+	Event emitted after the call(s):
+	- TokenCreated(tokenAddr,curveAddr,creatorAddress) (src/Factory.sol#209-210)
+Reentrancy in VaultBuybackBurn.sweep(address,uint256) 
+(src/VaultBuybackBurn.sol#242-251):
+	External calls:
+	- (ok,None) = address(to).call{value: amount}() 
+(src/VaultBuybackBurn.sol#248-249)
+	Event emitted after the call(s):
+	- Swept(to,amount) (src/VaultBuybackBurn.sol#249-250)
+Reentrancy in VaultBuybackBurnV2.sweep(address,uint256) 
+(src/VaultBuybackBurnV2.sol#267-272):
+	External calls:
+	- (ok,None) = address(to).call{value: amount}() 
+(src/VaultBuybackBurnV2.sol#269)
+	Event emitted after the call(s):
+	- Swept(to,amount) (src/VaultBuybackBurnV2.sol#271)
+Reentrancy in VaultLPSupport.sweep(address,uint256) 
+(src/VaultLPSupport.sol#265-272):
+	External calls:
+	- (ok,None) = address(to).call{value: amount}() 
+(src/VaultLPSupport.sol#267-269)
+	Event emitted after the call(s):
+	- Swept(to,amount) (src/VaultLPSupport.sol#272)
+Reentrancy in FeeRouter.sweepStranded(address,uint256) 
+(src/FeeRouter.sol#386-388):
+	External calls:
+	- (ok,None) = address(to).call{value: amount}() (src/FeeRouter.sol#387)
+	Event emitted after the call(s):
+	- StrandedSwept(to,amount) (src/FeeRouter.sol#388)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentr
+ancy-vulnerabilities-4
+INFO:Detectors:
+Detector: timestamp
+IdleLaunchpad._ensureStarted(address) (src/IdleLaunchpad.sol#206-210) uses 
+timestamp for comparisons
+	Dangerous comparisons:
+	- players[player].lastClaimed == 0 (src/IdleLaunchpad.sol#207)
+IdleLaunchpad._claim(address) (src/IdleLaunchpad.sol#216-226) uses timestamp 
+for comparisons
+	Dangerous comparisons:
+	- elapsed > 0 (src/IdleLaunchpad.sol#219)
+LickPair.mint(address) (src/LickPair.sol#89-115) uses timestamp for comparisons
+	Dangerous comparisons:
+	- amount0 == 0 || amount1 == 0 (src/LickPair.sol#96)
+	- _totalSupply == 0 (src/LickPair.sol#99)
+	- liquidity == 0 (src/LickPair.sol#107)
+LickPair.burn(address) (src/LickPair.sol#123-146) uses timestamp for 
+comparisons
+	Dangerous comparisons:
+	- amount0 == 0 || amount1 == 0 (src/LickPair.sol#135-136)
+LickPair.swap(uint256,uint256,address,bytes) (src/LickPair.sol#157-189) uses 
+timestamp for comparisons
+	Dangerous comparisons:
+	- amount0Out > _reserve0 || amount1Out > _reserve1 (src/LickPair.sol#161)
+	- amount0In == 0 && amount1In == 0 (src/LickPair.sol#178)
+	- balance0Adjusted * balance1Adjusted < uint256(_reserve0) * 
+uint256(_reserve1) * (FEE_DENOMINATOR ** 2) (src/LickPair.sol#184-185)
+	- balance0 > _reserve0 - amount0Out (src/LickPair.sol#174-175)
+	- balance1 > _reserve1 - amount1Out (src/LickPair.sol#175-178)
+LickPair._update(uint256,uint256,uint112,uint112) (src/LickPair.sol#220-230) 
+uses timestamp for comparisons
+	Dangerous comparisons:
+	- timeElapsed > 0 && _reserve0 != 0 && _reserve1 != 0 (src/LickPair.sol#224)
+LickPair._min(uint256,uint256) (src/LickPair.sol#230-233) uses timestamp for 
+comparisons
+	Dangerous comparisons:
+	- a < b (src/LickPair.sol#232-233)
+LickPair._sqrt(uint256) (src/LickPair.sol#233-242) uses timestamp for 
+comparisons
+	Dangerous comparisons:
+	- y > 3 (src/LickPair.sol#235)
+	- x < z (src/LickPair.sol#238)
+	- y != 0 (src/LickPair.sol#242)
+PredictionMarket.createMarket(address,address) 
+(src/PredictionMarket.sol#90-106) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(markets[token].token == address(0),MARKET_EXISTS) 
+(src/PredictionMarket.sol#94-95)
+PredictionMarket.betYes(address) (src/PredictionMarket.sol#112-122) uses 
+timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(! markets[token].resolved,ALREADY_RESOLVED) 
+(src/PredictionMarket.sol#116-117)
+	- require(bool,string)(block.timestamp < 
+markets[token].closeTime,BETTING_CLOSED) (src/PredictionMarket.sol#117-119)
+PredictionMarket.betNo(address) (src/PredictionMarket.sol#125-136) uses 
+timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(! markets[token].resolved,ALREADY_RESOLVED) 
+(src/PredictionMarket.sol#130-131)
+	- require(bool,string)(block.timestamp < 
+markets[token].closeTime,BETTING_CLOSED) (src/PredictionMarket.sol#131-133)
+PredictionMarket.resolveMarket(address) (src/PredictionMarket.sol#147-167) 
+uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(! markets[token].resolved,ALREADY_RESOLVED) 
+(src/PredictionMarket.sol#149-150)
+	- require(bool,string)(markets[token].totalYesMON > 0 && 
+markets[token].totalNoMON > 0,NO_LIQUIDITY) (src/PredictionMarket.sol#151-153)
+	- require(bool,string)(block.timestamp >= markets[token].closeTime || 
+_graduated,WINDOW_OPEN) (src/PredictionMarket.sol#162-163)
+PredictionMarket.claimWinnings(address) (src/PredictionMarket.sol#178-216) 
+uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(market.resolved,NOT_RESOLVED) 
+(src/PredictionMarket.sol#180-181)
+PredictionMarket.sweepProtocolFee(address) (src/PredictionMarket.sol#220-237) 
+uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(market.resolved,NOT_RESOLVED) 
+(src/PredictionMarket.sol#224-225)
+PredictionMarket.refundOneSidedMarket(address) 
+(src/PredictionMarket.sol#246-255) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(! m.resolved,ALREADY_RESOLVED) 
+(src/PredictionMarket.sol#248-249)
+	- require(bool,string)(! m.cancelled,ALREADY_CANCELLED) 
+(src/PredictionMarket.sol#249)
+	- require(bool,string)(m.totalYesMON == 0 || m.totalNoMON == 
+0,MARKET_HAD_BOTH_SIDES) (src/PredictionMarket.sol#250-251)
+	- require(bool,string)(block.timestamp >= m.closeTime + 
+REFUND_DELAY,TOO_EARLY) (src/PredictionMarket.sol#253-254)
+PredictionMarket.withdrawRefund(address) (src/PredictionMarket.sol#256-275) 
+uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(m.cancelled,NOT_CANCELLED) 
+(src/PredictionMarket.sol#261)
+PredictionMarket._requireMarketExists(address) 
+(src/PredictionMarket.sol#299-303) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(markets[token].token != address(0),MARKET_NOT_FOUND) 
+(src/PredictionMarket.sol#300-303)
+VaultBuybackBurn.execute(address) (src/VaultBuybackBurn.sol#152-203) uses 
+timestamp for comparisons
+	Dangerous comparisons:
+	- tokensBurned > 0 (src/VaultBuybackBurn.sol#198-199)
+VaultBuybackBurnV2.execute(address) (src/VaultBuybackBurnV2.sol#171-228) uses 
+timestamp for comparisons
+	Dangerous comparisons:
+	- tokensBought > 0 (src/VaultBuybackBurnV2.sol#223)
+VaultLPSupport.execute(address) (src/VaultLPSupport.sol#148-217) uses 
+timestamp for comparisons
+	Dangerous comparisons:
+	- wmonOptimal <= wmonHave (src/VaultLPSupport.sol#185)
+VestingController.lockLPTokens(address,address,uint256,uint256,address) 
+(src/VestingController.sol#257-284) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(tokenLPLocks[token].amount == 0,LOCK_EXISTS) 
+(src/VestingController.sol#267-269)
+VestingController.withdrawLP(address) (src/VestingController.sol#297-308) uses 
+timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp < lock.lockEnd (src/VestingController.sol#298-299)
+Reference: 
+https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Detectors:
+Detector: assembly
+FeeRouter._isContract(address) (src/FeeRouter.sol#334-338) uses assembly
+	- INLINE ASM (src/FeeRouter.sol#336)
+LickFactory.createPair(address,address) (src/LickFactory.sol#83-102) uses 
+assembly
+	- INLINE ASM (src/LickFactory.sol#92-94)
+Reference: 
+https://github.com/crytic/slither/wiki/Detector-Documentation#assembly-usage
+INFO:Detectors:
+Detector: cyclomatic-complexity
+FeeRouter.receiveCreatorFee(address) (src/FeeRouter.sol#261-333) has a high 
+cyclomatic complexity (17).
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#cyclom
+atic-complexity
+INFO:Detectors:
+Detector: low-level-calls
+Low level call in BondingCurve._sendNative(address,uint256) 
+(src/BondingCurve.sol#301-305):
+	- (ok,None) = address(to).call{value: amount}() (src/BondingCurve.sol#303-304)
+Low level call in BondingCurve._sendCreatorFee(address,uint256) 
+(src/BondingCurve.sol#310-321):
+	- (ok,None) = feeRouter.call{value: 
+amount}(abi.encodeWithSignature(receiveCreatorFee(address),_token)) 
+(src/BondingCurve.sol#316-318)
+	- (ok_scope_0,None) = address(creator).call{value: amount}() 
+(src/BondingCurve.sol#319-321)
+Low level call in FeeRouter.receiveCreatorFee(address) 
+(src/FeeRouter.sol#261-333):
+	- (ok,None) = config.creator.call{value: creatorShare}() 
+(src/FeeRouter.sol#277-278)
+	- (ok_scope_0,None) = lpSupportVault.call{value: lpShare}() 
+(src/FeeRouter.sol#298-299)
+	- (ok_scope_1,None) = buybackBurnVault.call{value: buybackShare}() 
+(src/FeeRouter.sol#316-317)
+	- (ok_scope_2,None) = config.giftRecipient.call{value: giftShare}() 
+(src/FeeRouter.sol#324-325)
+Low level call in FeeRouter.withdraw() (src/FeeRouter.sol#341-350):
+	- (ok,None) = msg.sender.call{value: amount}() (src/FeeRouter.sol#346-348)
+Low level call in FeeRouter.sweepStranded(address,uint256) 
+(src/FeeRouter.sol#386-388):
+	- (ok,None) = address(to).call{value: amount}() (src/FeeRouter.sol#387)
+Low level call in GraduationPool.claimDeploySubsidy() 
+(src/GraduationPool.sol#100-111):
+	- (ok,None) = msg.sender.call{value: DEPLOY_FEE}() 
+(src/GraduationPool.sol#106-109)
+Low level call in GraduationPool.claimGraduationSubsidy() 
+(src/GraduationPool.sol#118-129):
+	- (ok,None) = msg.sender.call{value: GRADUATION_FEE}() 
+(src/GraduationPool.sol#124-127)
+Low level call in 
+GraduationPool.claimDeploySubsidyWithProof(bytes32[],uint256) 
+(src/GraduationPool.sol#139-154):
+	- (ok,None) = msg.sender.call{value: DEPLOY_FEE}() 
+(src/GraduationPool.sol#149-151)
+Low level call in 
+GraduationPool.claimGraduationSubsidyWithProof(bytes32[],uint256) 
+(src/GraduationPool.sol#162-177):
+	- (ok,None) = msg.sender.call{value: GRADUATION_FEE}() 
+(src/GraduationPool.sol#172)
+Low level call in 
+LickRouter.swapExactTokensForETH(address,uint256,uint256,address,uint256) 
+(src/LickRouter.sol#193-234):
+	- (ok,None) = address(to).call{value: amountOut}() 
+(src/LickRouter.sol#232-234)
+Low level call in PredictionMarket.claimWinnings(address) 
+(src/PredictionMarket.sol#178-216):
+	- (ok,None) = address(msg.sender).call{value: payout}() 
+(src/PredictionMarket.sol#215-216)
+Low level call in PredictionMarket.sweepProtocolFee(address) 
+(src/PredictionMarket.sol#220-237):
+	- (ok,None) = address(protocolFeeReceiver).call{value: protocolFee}() 
+(src/PredictionMarket.sol#234-235)
+Low level call in PredictionMarket.withdrawRefund(address) 
+(src/PredictionMarket.sol#256-275):
+	- (ok,None) = address(msg.sender).call{value: refund}() 
+(src/PredictionMarket.sol#273-274)
+Low level call in ProfileRegistry.unlinkWallet(uint256) 
+(src/ProfileRegistry.sol#91-117):
+	- (ok,None) = address(msg.sender).call{value: refundAmount}() 
+(src/ProfileRegistry.sol#115)
+Low level call in VaultBuybackBurn.sweep(address,uint256) 
+(src/VaultBuybackBurn.sol#242-251):
+	- (ok,None) = address(to).call{value: amount}() 
+(src/VaultBuybackBurn.sol#248-249)
+Low level call in VaultBuybackBurnV2.sweep(address,uint256) 
+(src/VaultBuybackBurnV2.sol#267-272):
+	- (ok,None) = address(to).call{value: amount}() 
+(src/VaultBuybackBurnV2.sol#269)
+Low level call in VaultLPSupport.sweep(address,uint256) 
+(src/VaultLPSupport.sol#265-272):
+	- (ok,None) = address(to).call{value: amount}() 
+(src/VaultLPSupport.sol#267-269)
+Low level call in VaultRecouper.recover(address,address) 
+(src/VaultRecouper.sol#52-60):
+	- (ok,None) = vault.call{value: 
+msg.value}(abi.encodeWithSignature(receiveForToken(address),token)) 
+(src/VaultRecouper.sol#56-58)
+Reference: 
+https://github.com/crytic/slither/wiki/Detector-Documentation#low-level-calls
+INFO:Detectors:
+Detector: missing-inheritance
+LickRouter (src/LickRouter.sol#51-244) should inherit from ILickRouterForBurn 
+(src/VaultBuybackBurn.sol#16-27)
+LickToken (src/LickToken.sol#9-26) should inherit from ILickToken 
+(src/VaultBuybackBurn.sol#11-16)
+VaultBuybackBurn (src/VaultBuybackBurn.sol#57-254) should inherit from 
+IFeeVault (src/FeeRouter.sol#6-8)
+VaultBuybackBurnV2 (src/VaultBuybackBurnV2.sol#62-279) should inherit from 
+IFeeVault (src/FeeRouter.sol#6-8)
+VaultLPSupport (src/VaultLPSupport.sol#51-277) should inherit from IFeeVault 
+(src/FeeRouter.sol#6-8)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#missin
+g-inheritance
+INFO:Detectors:
+Detector: naming-convention
+Parameter BondingCurve.setFeeRouter(address)._feeRouter 
+(src/BondingCurve.sol#322-323) is not in mixedCase
+Parameter Factory.setFeeRouter(address)._feeRouter (src/Factory.sol#73) is not 
+in mixedCase
+Parameter Factory.setPredictionMarket(address)._predictionMarket 
+(src/Factory.sol#84) is not in mixedCase
+Parameter Factory.setGraduationRouter(address)._graduationRouter 
+(src/Factory.sol#95) is not in mixedCase
+Parameter FeeRouter.setFactory(address)._factory (src/FeeRouter.sol#89) is not 
+in mixedCase
+Parameter FeeRouter.setVaults(address,address)._lpSupportVault 
+(src/FeeRouter.sol#370) is not in mixedCase
+Parameter FeeRouter.setVaults(address,address)._buybackBurnVault 
+(src/FeeRouter.sol#370) is not in mixedCase
+Parameter LickFactory.setGraduationRouter(address)._router 
+(src/LickFactory.sol#57) is not in mixedCase
+Parameter LickPair.initialize(address,address)._token0 (src/LickPair.sol#67) 
+is not in mixedCase
+Parameter LickPair.initialize(address,address)._token1 (src/LickPair.sol#67) 
+is not in mixedCase
+Function IBondingCurveForBurn.GRADUATION_THRESHOLD() 
+(src/VaultBuybackBurn.sol#9-10) is not in mixedCase
+Parameter VaultBuybackBurn.setLickRouter(address)._lickRouter 
+(src/VaultBuybackBurn.sol#226) is not in mixedCase
+Function IBondingCurveForBurnV2.GRADUATION_THRESHOLD() 
+(src/VaultBuybackBurnV2.sol#12) is not in mixedCase
+Parameter VaultBuybackBurnV2.setLickRouter(address)._lickRouter 
+(src/VaultBuybackBurnV2.sol#247) is not in mixedCase
+Parameter VaultLPSupport.setLickRouter(address)._lickRouter 
+(src/VaultLPSupport.sol#250) is not in mixedCase
+Parameter VestingController.lockLPTokens(address,address,uint256,uint256,addres
+s)._creator (src/VestingController.sol#259-260) is not in mixedCase
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#confor
+mance-to-solidity-naming-conventions
+INFO:Detectors:
+Detector: redundant-statements
+Redundant expression "token (src/VaultLPSupport.sol#238)" inVaultLPSupport 
+(src/VaultLPSupport.sol#51-277)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#redund
+ant-statements
+INFO:Detectors:
+Detector: immutable-states
+LickPair.factory (src/LickPair.sol#25-26) should be immutable 
+VaultLPSupport.wmon (src/VaultLPSupport.sol#75) should be immutable 
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#state-
+variables-that-could-be-declared-immutable
+INFO:Slither:. analyzed (54 contracts with 101 detectors), 130 result(s) found

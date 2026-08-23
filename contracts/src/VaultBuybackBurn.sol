@@ -47,7 +47,16 @@ interface IGraduationRouterForBurn {
  * @notice Accumulates MON per-token from FeeRouter, then executes automated
  *         buyback-and-burn once the per-token balance reaches EXECUTION_THRESHOLD.
  *
- * @dev Two execution paths:
+ * @dev ⚠️ DEPRECATED — DO NOT DEPLOY OR WIRE. Superseded by `VaultBuybackBurnV2`.
+ *      This v1 vault ends `execute()` with `token.burn(...)`, which REVERTS for any
+ *      ERC20 that does not expose `burn(uint256)` — including the deployed founder
+ *      token LICK (`0x0236787a...`) and other pre-audit tokens. The live protocol was
+ *      migrated to `VaultBuybackBurnV2` (dead-address transfer, works for any ERC20)
+ *      on 2026-07-05; `FeeRouter.buybackBurnVault()` now points at the V2 vault.
+ *      This file is retained ONLY because existing regression tests + historical
+ *      deploy scripts reference it. See contracts/AUDIT_PREAUDIT.md finding H-01.
+ *
+ * Two execution paths:
  *   - Pre-graduation: buy on the BondingCurve (direct call), then burn tokens.
  *     Guard: skips if buying would push realMon within 1% of graduation threshold
  *     (to avoid accidentally triggering graduation via vault execution).

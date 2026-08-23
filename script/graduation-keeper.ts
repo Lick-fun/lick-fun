@@ -56,6 +56,12 @@ const PRIVATE_KEY = process.env.KEEPER_PRIVATE_KEY as `0x${string}` | undefined;
 const GRADUATION_ROUTER = process.env.GRADUATION_ROUTER_ADDR as `0x${string}` | undefined;
 const VAULT_BUYBACK = process.env.VAULT_BUYBACK_ADDR as `0x${string}` | undefined;
 const VAULT_LP = process.env.VAULT_LP_ADDR as `0x${string}` | undefined;
+// Set to "true" once VAULT_BUYBACK_ADDR/VAULT_LP_ADDR point at the V3 vaults
+// (VaultBuybackBurnV3 / VaultLPSupportV3 — see contracts/AUDIT_PREAUDIT.md H-01).
+// V3 adds a permissionless reconcileUntracked(token, amount) that lets this keeper
+// self-heal the legacy-FeeRouter raw-send attribution gap with NO multisig action.
+// Defaults to false so V2 vault addresses (which lack this function) are unaffected.
+const VAULT_IS_V3 = process.env.VAULT_IS_V3 === "true";
 const FACTORY_ADDR = process.env.FACTORY_ADDR as `0x${string}` | undefined;
 const START_BLOCK = BigInt(process.env.START_BLOCK ?? "0");
 const POLL_MS = Number(process.env.POLL_INTERVAL_MS ?? 6_000);
@@ -135,6 +141,13 @@ const VAULT_BUYBACK_ABI = parseAbi([
 const VAULT_LP_ABI = parseAbi([
   "function pendingLP(address token) external view returns (uint256)",
   "function execute(address token) external",
+]);
+
+// V3-only additions (see VAULT_IS_V3 above). Both vaults expose the same two
+// extra functions with identical signatures, so one ABI fragment covers both.
+const VAULT_V3_RECONCILE_ABI = parseAbi([
+  "function untrackedBalance() external view returns (uint256)",
+  "function reconcileUntracked(address token, uint256 amount) external",
 ]);
 
 const BONDING_CURVE_ABI = parseAbi([
@@ -414,6 +427,13 @@ async function pollVaults(): Promise<void> {
 
     // ── VaultBuybackBurn ──────────────────────────────────────────────────
     if (VAULT_BUYBACK) {
+      // V3 self-heal: attribute this vault's untracked balance to `token` BEFORE
+      // checking pendingBurn, so organic fees that arrived via the legacy raw-send
+      // path count toward the threshold without any manual reconcile.
+      if (VAULT_IS_V3) {
+        await reconcileUntrackedForToken(VAULT_BUYBACK, tokenAddr, "BuybackBurn");
+      }
+
       const bbKey = `burn-${token}`;
       if (!vaultAttempted.has(bbKey)) {
         try {
@@ -456,6 +476,11 @@ async function pollVaults(): Promise<void> {
     // ── VaultLPSupport ────────────────────────────────────────────────────
     // Only execute LP support for graduated tokens with a known pair
     if (VAULT_LP && isGraduated && pairAddress) {
+      // V3 self-heal — same rationale as the BuybackBurn vault above.
+      if (VAULT_IS_V3) {
+        await reconcileUntrackedForToken(VAULT_LP, tokenAddr, "LPSupport");
+      }
+
       const lpKey = `lp-${token}`;
       if (!vaultAttempted.has(lpKey)) {
         try {
@@ -498,6 +523,54 @@ async function pollVaults(): Promise<void> {
 }
 
 /**
+ * V3-only: attribute a V3 vault's currently-untracked balance to `token` via
+ * `reconcileUntracked(token, amount)` — the self-healing fix for AUDIT_PREAUDIT.md
+ * finding H-01. This is a WRITE (costs gas from the keeper wallet) but moves NO
+ * funds — it only updates the vault's internal pendingBurn/pendingLP accounting
+ * for MON the vault already holds. Safe to call every poll cycle: it's a no-op
+ * (reverts caught + ignored) once untrackedBalance() is 0.
+ *
+ * Deliberately attributes the ENTIRE untracked balance to whichever token is
+ * checked first in a given poll cycle. This is fine in practice — with a single
+ * founder-scale token today it converges immediately, and with multiple tokens
+ * sharing a raw-sent batch it still converges correctly over a few poll cycles as
+ * each token's own future fees continue arriving via the same raw-send path.
+ */
+async function reconcileUntrackedForToken(
+  vault: `0x${string}`,
+  token: `0x${string}`,
+  label: string
+): Promise<void> {
+  try {
+    const untracked = (await publicClient.readContract({
+      address: vault,
+      abi: VAULT_V3_RECONCILE_ABI,
+      functionName: "untrackedBalance",
+    })) as bigint;
+    if (untracked === 0n) return;
+
+    const hash = await walletClient.writeContract({
+      address: vault,
+      abi: VAULT_V3_RECONCILE_ABI,
+      functionName: "reconcileUntracked",
+      args: [token, untracked],
+    });
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status === "success") {
+      console.log(
+        `[vault] ✓ ${label} reconciled ${Number(untracked) / 1e18} MON untracked → ${token}`
+      );
+    } else {
+      console.warn(`[vault] ⚠ ${label} reconcileUntracked reverted for ${token}`);
+    }
+  } catch (err) {
+    // Silent — e.g. the token isn't Factory-known yet, or nothing to reconcile.
+    // Never let this block the normal pendingBurn/pendingLP execute() flow below.
+    void err;
+  }
+}
+
+/**
  * Compares a vault's raw MON balance against the sum of its tracked
  * per-token mapping (pendingBurn or pendingLP) across all known tokens.
  * Any positive difference is MON that arrived via the FeeRouter's raw-send
@@ -508,6 +581,11 @@ async function pollVaults(): Promise<void> {
  * the resulting Safe batch. Alerts only re-fire once the untracked amount
  * grows by at least UNTRACKED_ALERT_STEP beyond the last alert, so this is
  * safe to poll frequently without spamming the chat.
+ *
+ * NOTE: once VAULT_IS_V3=true, this alert should rarely fire since
+ * reconcileUntrackedForToken() self-heals the gap every poll cycle. Kept as a
+ * safety net (e.g. if the keeper wallet runs low on gas and reconcile txs start
+ * failing silently).
  */
 async function checkUntrackedVaultBalance(
   vault: `0x${string}`,

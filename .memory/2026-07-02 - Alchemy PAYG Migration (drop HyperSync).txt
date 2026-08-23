@@ -1,0 +1,104 @@
+# 2026-07-02 - Alchemy PAYG Migration (drop HyperSync)
+# For Cline: Alchemy upgraded from free tier to Pay-As-You-Go, so the
+# HyperSync workarounds in the keeper and trades API route are no longer
+# needed. Both now query Alchemy directly via viem.
+
+=============================================================================
+CONTEXT
+=============================================================================
+- Alchemy's free tier had a 10-block eth_getLogs range limit on Monad
+  Mainnet, which forced two services to route log queries through Envio
+  HyperSync instead:
+    1. `script/graduation-keeper.ts` — used `@envio-dev/hypersync-client`
+       for `CurveGraduate` and `TokenCreated` log scans + chain height
+    2. `frontend/src/app/api/trades/[curve]/route.ts` — used raw HTTP
+       calls to `https://monad.hypersync.xyz` for `CurveBuy`/`CurveSell`
+- Alchemy's Pay-As-You-Go plan has UNLIMITED eth_getLogs block range on
+  Monad Mainnet (per Alchemy docs), so both workarounds are now obsolete.
+- The Envio-hosted GraphQL indexer (`NEXT_PUBLIC_ENVIO_GRAPHQL_URL`) is a
+  SEPARATE service and was NOT touched — it doesn't share Alchemy quota.
+
+=============================================================================
+CHANGES
+=============================================================================
+
+1. `script/graduation-keeper.ts` (rewritten)
+   - Removed `@envio-dev/hypersync-client` import + usage
+   - Replaced `hypersync.get()` with `publicClient.getLogs({ event, ... })`
+     via viem — viem decodes event args directly (no manual topic slicing)
+   - Replaced `hypersync.getHeight()` with `publicClient.getBlockNumber()`
+   - Added `getLogsChunked()` helper that splits wide ranges into 500k-block
+     chunks (defensive — Alchemy PAYG has no hard limit, but we still
+     avoid oversized single requests)
+   - Removed the hard `ENVIO_API_TOKEN` requirement / `process.exit(1)`
+   - Same env vars, same polling intervals, same migrate/vault-execute
+     logic — no behavioural change
+
+2. `frontend/src/app/api/trades/[curve]/route.ts` (rewritten)
+   - Removed raw HyperSync HTTP calls + manual topic/data decoding
+   - Now uses viem `publicClient.getLogs({ event: BUY_EVENT/SELL_EVENT })`
+     against `NEXT_PUBLIC_MONAD_RPC` (Alchemy)
+   - Same route path, same `tokenId`/`fromBlock` query params, same JSON
+     response shape (`trades`, `meta`) — nothing calling this route needs
+     to change
+   - Removed the `ENVIO_API_TOKEN` error-hint branch (no longer relevant)
+   - Same `MAX_LOOKBACK = 200_000n` defensive cap when no `fromBlock` is
+     supplied (preserved from the 2026-06-30 fix)
+
+3. `script/package.json` + `script/package-lock.json`
+   - Removed `@envio-dev/hypersync-client` dependency
+   - Regenerated lockfile (now ~13.6KB, down from ~867 lines)
+
+4. `script/README.md`
+   - Updated `KEEPER_RPC_URL` description to note Alchemy PAYG (unlimited
+     eth_getLogs range)
+   - Added note that no `ENVIO_API_TOKEN` is required for the keeper
+
+=============================================================================
+WHAT WAS NOT TOUCHED
+=============================================================================
+- `indexer/config.yaml` — Envio's internal `hypersync_config` is for their
+  hosted indexing engine, separate from our Alchemy quota
+- `frontend/src/lib/wagmi/config.ts` — already used Alchemy via
+  `NEXT_PUBLIC_MONAD_RPC`, no HyperSync involved
+- `frontend/.env.local` — `NEXT_PUBLIC_MONAD_RPC` already pointed at Alchemy
+- All contract addresses, ABIs, on-chain logic
+- All other API routes
+- The Envio GraphQL indexer (`NEXT_PUBLIC_ENVIO_GRAPHQL_URL`) — still
+  needed for trade history, holders, etc. throughout the frontend
+
+=============================================================================
+ENV VAR CHANGES NEEDED
+=============================================================================
+- Railway (keeper service):
+    - No new vars needed
+    - Can safely REMOVE `ENVIO_API_TOKEN` / `HYPERSYNC_API_TOKEN` if set
+      (keeper no longer uses them)
+    - Confirm `KEEPER_RPC_URL` is the Alchemy PAYG URL (already the case
+      in local `script/.env`)
+- Frontend (Vercel/Railway):
+    - No change needed — `NEXT_PUBLIC_MONAD_RPC` (already Alchemy) is now
+      used directly for the trades route too
+    - `ENVIO_API_TOKEN` should STAY set — still used for the Envio
+      GraphQL indexer
+- Alchemy dashboard:
+    - Nothing to change — existing Monad Mainnet app/key works for both
+      eth_getLogs and eth_call
+
+=============================================================================
+VERIFICATION
+=============================================================================
+- Live test: ran the keeper against the Alchemy RPC, it successfully
+  synced 3 known tokens via `getLogs` (no 10-block range errors)
+- `next build` on the frontend completes cleanly with the new trades
+  route (no type errors)
+- All public API routes, params, and response shapes unchanged
+
+=============================================================================
+NEXT STEPS
+=============================================================================
+- Commit + push to main
+- Railway will auto-deploy the keeper; verify it starts without
+  `ENVIO_API_TOKEN` and continues scanning for graduations
+- Frontend deploy: verify `/api/trades/[curve]` still returns the same
+  shape (no client-side changes needed)

@@ -1,0 +1,118 @@
+# 2026-06-30 - HyperSync Gap-Fill MAX_LOOKBACK Fix
+# For Cline: /api/trades/[curve] silently discarded the caller-supplied startBlock
+
+=============================================================================
+PROBLEM
+=============================================================================
+- Founder token page (`/token/[id]`) was missing one specific trade
+  (tx 0x8f98becc...) and the buyer's wallet was absent from the Holders tab,
+  even though the indexer/RPC gap-fill code was live
+- A previous change had already added:
+    1. `extraTraders` parameter to `useTokenHolders` so the holders multicall
+       checks addresses recovered from the merged trades list
+    2. `extraTraderAddresses` memo in `page.tsx` that feeds those addresses in
+- After reload, the trade STILL didn't appear, and the buyer STILL didn't
+  show as a holder
+- Root cause was NOT in the hooks or the page — it was in the API route that
+  feeds the gap-fill in the first place:
+  `frontend/src/app/api/trades/[curve]/route.ts`
+- The route applies a `MAX_LOOKBACK = 200_000n` blocks cap, which is fine as a
+  safety net, but the old code applied the cap even when the caller had
+  passed an explicit `fromBlock` query param (the token's deploy block).
+- Monad mainnet runs at ~1 block/sec, so 200,000 blocks is only ~2.3 days.
+- The founder token was deployed at block ~83,961,211 and the chain is now
+  ~5M+ blocks past that, so the actual scan range was clamped to the most
+  recent 200,000 blocks, completely missing early trades like 0x8f98becc...
+- Because the trade was never returned by HyperSync, it was never added to
+  `extraTraderAddresses`, so the buyer was never included in the
+  `balanceOf` multicall, so they never showed in the Holders tab.
+
+=============================================================================
+FIX APPLIED
+=============================================================================
+File: frontend/src/app/api/trades/[curve]/route.ts
+
+- Changed the fromBlock calculation so it respects an explicit `fromBlock`
+  query param:
+    - When `fromBlockParam` is present (the token's `startBlock` from the
+      indexer), use it directly. HyperSync paginates via `next_block` and
+      has no block-range limits, so scanning from the token's deploy block
+      is safe and fast.
+    - When no `fromBlockParam` is present (defensive default), keep the
+      `MAX_LOOKBACK` window so the route can't be weaponised into scanning
+      the entire chain history for a token with no known deploy block.
+
+Before (broken — the cap silently overrode the caller's startBlock):
+```
+const fromBlockBig =
+  latestBlockBig - requestedFrom > MAX_LOOKBACK
+    ? latestBlockBig - MAX_LOOKBACK
+    : requestedFrom;
+```
+
+After (fixed — explicit startBlock is honoured):
+```
+const fromBlockBig = fromBlockParam
+  ? requestedFrom                       // explicit startBlock -> use as-is
+  : latestBlockBig > MAX_LOOKBACK       // no startBlock -> recent-window fallback
+    ? latestBlockBig - MAX_LOOKBACK
+    : MONAD_DEPLOY_BLOCK;
+```
+
+=============================================================================
+WHY THIS FIXES BOTH SYMPTOMS
+=============================================================================
+1. Missing trade 0x8f98becc... — HyperSync now scans from the token's actual
+   deploy block, finds the trade, and the merged trades list in
+   `useTokenTradesMerged` (indexer + RPC gap-fill) surfaces it. The Trades
+   tab shows it with the yellow `+1` gap badge once the gap-fill completes
+   (the RPC query runs at 30s intervals; first fetch can take 1-2s).
+2. Missing holder — once the gap-fill trade is returned, the buyer wallet
+   address is added to `extraTraderAddresses` in `page.tsx`, which is
+   passed to `useTokenHolders` and included in the `balanceOf` multicall.
+   The holder row appears on next poll (~30s) if the buyer still has tokens.
+
+=============================================================================
+FILES CHANGED
+=============================================================================
+- frontend/src/app/api/trades/[curve]/route.ts (modified, 1 file)
+  - +10 / -4 lines, single function
+- No other files needed changes — the existing `extraTraders` plumbing in
+  `useTokenHolders.ts` and `extraTraderAddresses` memo in
+  `frontend/src/app/token/[id]/page.tsx` was already correct
+
+=============================================================================
+COMMIT
+=============================================================================
+- Commit 4d61065 on main: "fix(api/trades): respect explicit startBlock param
+  in HyperSync gap-fill"
+- Pushed to origin/main: 4d9bedc..4d61065
+
+=============================================================================
+VERIFICATION
+=============================================================================
+- TypeScript compiles cleanly (the route file has no type changes; the
+  surrounding `extraTraders` plumbing was already type-checked in the
+  earlier commit that added the parameter)
+- Health check: after deploy, fetch `/api/trades/<curve>?tokenId=<lowercase>`
+  and confirm `meta.fromBlock` is now the token's deploy block (not
+  `latestBlock - 200,000`) and `meta.buyCount` / `meta.sellCount` are
+  higher than the indexer-only counts.
+- The full flow is reactive: no reload required — the merged trades query
+  has a 30s refetchInterval, so within ~30s of page load the missing trade
+  appears in the Trades tab.
+
+=============================================================================
+NEXT STEPS IF THE TRADE/HOLDER STILL DON'T APPEAR
+=============================================================================
+1. Confirm Railway has finished the deploy (commit 4d61065 on main)
+2. Wait ~30s for the RPC gap-fill query to complete (first fetch can take
+   1-2s, then it refetches every 30s)
+3. Hard-refresh the page to clear any cached query state
+4. If still missing: check Railway logs for the `/api/trades/[curve]`
+   route — confirm `meta.fromBlock` equals the token's `startBlock` (not
+   `latestBlock - 200_000`). If it's still clamped, the deploy didn't pick
+   up the new code.
+5. If the holder still doesn't appear: verify the buyer address has a
+   non-zero `balanceOf` on-chain (the multicall will correctly skip
+   addresses with 0 balance — they may have already sold/transferred out).

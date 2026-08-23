@@ -2,6 +2,13 @@ name: lick-fun-indexer
 
 handlers: src
 
+# Expose the transaction hash to handlers. Without this, `event.transaction.hash`
+# is undefined at runtime, which produced VaultExecution ids like "undefined-<logIndex>"
+# (see contracts/AUDIT_PREAUDIT.md L-04). Enabling it makes entity ids collision-safe.
+field_selection:
+  transaction_fields:
+    - hash
+
 # ─── Contracts ─────────────────────────────────────────────────────────────────
 # ABIs and events to index. These are shared across all chains.
 # On mainnet, GraduationRouter is added so LiquidityMigrated events are indexed
@@ -72,10 +79,13 @@ chains:
       - name: VaultBuybackBurn
         address:
           - "0x45B1Ee1E9E8E9FF8CE6bBbd55B430Cab4b25e06d" # V1 (deprecated 2026-07-05 — historical events only)
-          - "0xd22bEf54aD5baeA2C21a80B91E38C5B67Cbb1822" # V2 (active — burn-to-dead-address)
+          - "0xd22bEf54aD5baeA2C21a80B91E38C5B67Cbb1822" # V2 (deprecated 2026-07-18 — historical events only)
+          - "0x207A8a491adf466803F8A71a5C50F3e27bfD1A76" # V3 (ACTIVE since 2026-07-18 — self-healing reconcileUntracked, AUDIT_PREAUDIT.md H-01; FeeRouter.buybackBurnVault() confirmed on-chain)
 
       - name: VaultLPSupport
-        address: "0xF1Aac85a5F964564e472BF1E0628c536b01809e0"
+        address:
+          - "0xF1Aac85a5F964564e472BF1E0628c536b01809e0" # V2 (deprecated 2026-07-18 — historical events only)
+          - "0xddF07c837a679D8387B843C0D48AF53218684297" # V3 (ACTIVE since 2026-07-18 — self-healing reconcileUntracked, AUDIT_PREAUDIT.md H-01; FeeRouter.lpSupportVault() confirmed on-chain)
 
 # ─── TESTNET (chain 10143) — uncomment to revert ─────────────────────────────
 # chains:

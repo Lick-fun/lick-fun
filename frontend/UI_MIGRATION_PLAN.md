@@ -193,7 +193,7 @@ Copy these from v0 → `frontend/`, overwriting:
 
 ### Phase 4 — Verify
 - [ ] `pnpm install` (confirms Sentry re-added).
-- [ ] `pnpm build` — resolve any type errors (check `ts_errors.txt` conventions).
+- [ ] `pnpm build` — resolve any type errors (`tsc --noEmit -p tsconfig.json`).
 - [ ] `pnpm dev` — smoke test with **real** env (`.env.local`) so `MOCK_MODE=false`:
   - [ ] Home / discover grids load live tokens from indexer
   - [ ] Token detail page: chart, trades, trade panel (buy/sell)

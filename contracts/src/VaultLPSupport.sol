@@ -215,6 +215,14 @@ contract VaultLPSupport is ReentrancyGuard {
         }
         // Re-credit all native MON now held (leftover from rounding) to this token.
         // Leftover tokens stay in the vault and are folded into the next mint.
+        //
+        // AUDIT (AUDIT_PREAUDIT.md M-02): Slither flags this `pendingLP[token] +=`
+        // as a state write after external calls (reentrancy-eth). This is SAFE:
+        //   (1) the whole function is `nonReentrant`, so no re-entry can occur;
+        //   (2) `pendingLP[token]` was already ZEROED at the top of execute() before
+        //       any external call (CEI), so this trailing line only re-credits genuine
+        //       post-swap rounding dust — it cannot double-count or be inflated by a
+        //       malicious token/pair callback (which is blocked by the guard anyway).
         uint256 monDust = address(this).balance;
         if (monDust > 0) {
             pendingLP[token] += monDust;
