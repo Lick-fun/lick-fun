@@ -209,16 +209,22 @@ market caps) from this endpoint — if it's down, the site shows "No tokens yet"
 **Config:** `indexer/config.yaml` (contracts, ABIs, chains, `start_block`)
 **Auto-deploy:** ✅ ON — a git push to `main` triggers a resync/redeploy.
 
-### ⚠️ Free-plan deletion (2026-08-23)
+### ⚠️ Free-plan deletion (2026-08-23) — RESOLVED
 The indexer went over the Envio free plan and was **deleted**, which is why the site stopped
-showing live data. Redeploying restores it, but note:
+showing live data. It has been **redeployed** via git push — the new endpoint is:
 
-1. **New deployment = new hash.** After redeploy, the dashboard issues a **new deployment hash**.
-   You MUST update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` in `frontend/.env.local` to the new URL,
-   then redeploy the frontend (Railway) so the env var takes effect.
-2. **Re-sync from `start_block`.** `config.yaml` already points at mainnet
-   (`chain 143`, `start_block: 83961211`), so the new indexer re-indexes all historical
-   events from deployment. This takes time — the site shows partial/empty data until caught up.
+```
+https://indexer.dev.hyperindex.xyz/062fd48/v1/graphql
+```
+
+Notes:
+1. **New deployment = new hash.** Every redeploy issues a **new deployment hash** — you MUST
+   update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` in `frontend/.env.local` (and `GRAPHQL_URL` in
+   `telegram-bot/.env.example` / `telegram-bot/src/config.ts`) to the new URL, then redeploy
+   the frontend (Railway) so the env var takes effect.
+2. **Re-sync from `start_block`.** `config.yaml` points at mainnet (`chain 143`,
+   `start_block: 83961211`), so the new indexer re-indexes all historical events from
+   deployment. This takes time — the site shows partial/empty data until caught up.
 3. **API token.** `ENVIO_API_TOKEN` in `indexer/.env` / `frontend/.env.local` may need
    regenerating if it was tied to the deleted deployment.
 
@@ -320,8 +326,8 @@ ProfileRegistry            Wallet linking (0.1 MON bond, checked refund, anchor 
 | + | Phase 3c/d: USD MC on all cards, social links on profiles | ✅ done |
 | + | **Mainnet security audit** — 29 findings, all fixed, 164 tests green | ✅ done |
 | + | **Mainnet deploy** (chain 143, block 83961211, Safe multisig treasury) | ✅ **LIVE** |
-| + | Envio indexer → mainnet (chain 143, block 83961211, endpoint a49668b) | ✅ done |
-| + | **Indexer redeploy (2026-08-23)** — free-plan deletion; redeploying via git push, new endpoint hash pending | 🔄 in progress |
+| + | Envio indexer → mainnet (chain 143, block 83961211, endpoint 062fd48) | ✅ done |
+| + | **Indexer redeploy (2026-08-23)** — free-plan deletion; redeployed via git push, new endpoint `062fd48` | ✅ done |
 | + | Founder token LICK created · fees verified to Safe · banner live | ✅ done |
 | + | P0 security: upload-token + register-metadata EIP-191 auth | ✅ done |
 | + | Rate limiting middleware on all API routes | ✅ done |
