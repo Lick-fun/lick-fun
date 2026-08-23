@@ -194,6 +194,42 @@ cd indexer && pnpm install && pnpm dev
 
 # Reputation tests
 cd reputation && pnpm install && pnpm test
+```
+
+---
+
+## Indexer (Envio HyperIndex)
+
+The indexer is a hosted Envio HyperIndex service that reads on-chain events and exposes them
+via GraphQL. The frontend reads **all** live token data (tokens, trades, holders, volumes,
+market caps) from this endpoint — if it's down, the site shows "No tokens yet" and zeroed stats.
+
+**Platform:** Envio hosted dashboard — https://envio.dev
+**Endpoint pattern:** `https://indexer.dev.hyperindex.xyz/<deployment-hash>/v1/graphql`
+**Config:** `indexer/config.yaml` (contracts, ABIs, chains, `start_block`)
+**Auto-deploy:** ✅ ON — a git push to `main` triggers a resync/redeploy.
+
+### ⚠️ Free-plan deletion (2026-08-23)
+The indexer went over the Envio free plan and was **deleted**, which is why the site stopped
+showing live data. Redeploying restores it, but note:
+
+1. **New deployment = new hash.** After redeploy, the dashboard issues a **new deployment hash**.
+   You MUST update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` in `frontend/.env.local` to the new URL,
+   then redeploy the frontend (Railway) so the env var takes effect.
+2. **Re-sync from `start_block`.** `config.yaml` already points at mainnet
+   (`chain 143`, `start_block: 83961211`), so the new indexer re-indexes all historical
+   events from deployment. This takes time — the site shows partial/empty data until caught up.
+3. **API token.** `ENVIO_API_TOKEN` in `indexer/.env` / `frontend/.env.local` may need
+   regenerating if it was tied to the deleted deployment.
+
+### Redeploy steps
+1. Push to `main` (auto-deploy picks up `indexer/config.yaml` + ABIs).
+2. Copy the **new GraphQL endpoint** from the Envio dashboard.
+3. Update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` in `frontend/.env.local` with the new hash.
+4. Push again → Railway redeploys the frontend with the new endpoint.
+5. Wait for the indexer to catch up on historical events.
+
+> Note: `envio deploy` CLI is broken on Node v24 (needs Node ≤22) — deploy via the dashboard UI.
 
 # Mainnet deploy (requires contracts/.env with PRIVATE_KEY + MULTISIG_ADDR)
 cd contracts && forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $MAINNET_RPC_URL --broadcast --legacy
@@ -285,6 +321,7 @@ ProfileRegistry            Wallet linking (0.1 MON bond, checked refund, anchor 
 | + | **Mainnet security audit** — 29 findings, all fixed, 164 tests green | ✅ done |
 | + | **Mainnet deploy** (chain 143, block 83961211, Safe multisig treasury) | ✅ **LIVE** |
 | + | Envio indexer → mainnet (chain 143, block 83961211, endpoint a49668b) | ✅ done |
+| + | **Indexer redeploy (2026-08-23)** — free-plan deletion; redeploying via git push, new endpoint hash pending | 🔄 in progress |
 | + | Founder token LICK created · fees verified to Safe · banner live | ✅ done |
 | + | P0 security: upload-token + register-metadata EIP-191 auth | ✅ done |
 | + | Rate limiting middleware on all API routes | ✅ done |
