@@ -1,4 +1,31 @@
-# Session Memory — 2026-08-23 (newest) — Sitewide RPC Optimization & Envio Indexer Free-Plan Recovery
+# Session Memory — 2026-08-23 (newest) — V3 vaults live + chart overhaul + docs
+
+## Task: V3 self-healing vaults activated (buyback-and-burn now autonomous)
+
+### What happened
+- **Root cause of non-working buyback-and-burn:** deployed FeeRouter (`0x5BBe52...`) is set-once and
+  predates the `receiveForToken()` fix — it raw-sends fees into the vault, so `pendingBurn[LICK]` stayed
+  0 and the keeper could never trigger `execute()` (AUDIT_PREAUDIT.md H-01).
+- **V3 vaults** (VaultBuybackBurnV3 `0x207A8a...`, VaultLPSupportV3 `0xddF07c...`) were already deployed
+  2026-07-18 + Safe setVaults() executed, but the keeper code + Railway env were NOT updated.
+- **Committed + pushed** the uncommitted V3 work: `script/graduation-keeper.ts` (reconcileUntrackedForToken
+  + VAULT_IS_V3 flag), `indexer/config.yaml` (V3 addresses + tx-hash field selection), V3 contracts + tests,
+  IdleLaunchpad, AUDIT_PREAUDIT.md, research/ (commit f550bb8).
+- **User updated Railway keeper env** (VAULT_BUYBACK_ADDR/VAULT_LP_ADDR/VAULT_IS_V3=true) + redeployed.
+- **Verified working:** keeper nonce = 7 (active), BB V3 pendingBurn(LICK) now 0.05 MON and climbing,
+  untrackedBalance = 0 (self-healing draining). Gas fine (keeper ~4.85 MON).
+- **Old vaults:** BB V1 `pendingBurn(LICK)` = 87.49 MON but balance 0 (phantom — V1 can't burn LICK, no
+  burn() function). BB V2 drained to 0. LP V2 holds 1010 MON (LP support, not burn).
+- **Frontend:** added V3 vaults to `KNOWN_ADDRESS_LABELS` (frontend/src/lib/knownAddresses.ts) so they
+  render as non-clickable "🔥 Buyback and Burn" / "💧 LP Support" pills in the trading feed (commit 95b4b6c).
+
+### Verification
+- `forge test` = 240 tests green. `pnpm vitest run` (reputation) = 61 tests green.
+- `tsc --noEmit` clean on frontend changes.
+
+---
+
+# Session Memory — 2026-08-23 — Sitewide RPC Optimization & Envio Indexer Free-Plan Recovery
 
 ## Task: nad.fun-style trading chart overhaul (token detail page)
 

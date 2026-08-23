@@ -12,18 +12,18 @@ Tokens launch on a bonding curve, graduate to a built-in V2-style DEX at 100K MO
 
 ---
 
-## Current Stage: Phase 3 Shipped
+## Current Stage: Live on Mainnet
 
 | What's done | Status |
 |---|---|
-| 13 Solidity contracts (3 audit passes, 137 tests) | done |
+| Solidity contracts (3 audit passes, 240 tests) | done |
 | Envio HyperSync indexer (live GraphQL, 7 event handlers) | done |
 | Off-chain reputation engine (9-factor sigmoid, 61 tests) | done |
 | FeeRouter tier system (Starter / Creator Extra / Creator + LP Support / Custom) — reputation-gated | done |
 | LP burned to 0xdead at graduation | done |
 | Factory onlyOwner gates + failure-tolerant fee routing | done |
-| Token creation + trading verified on Monad testnet | done |
-| Frontend (9 pages, wagmi, RainbowKit, Figma design tokens) | done |
+| **V3 self-healing vaults** — buyback-and-burn + LP support now autonomous via `reconcileUntracked()` (resolves AUDIT_PREAUDIT.md H-01) | done |
+| Frontend (wagmi, RainbowKit, Figma design tokens) | done |
 | USD market cap display (CoinGecko feed) | done |
 | Founder-first-token launch (pinned banner via env var) | done |
 | Profile custom name + avatar (wallet-signed, IPFS) | done |
@@ -33,7 +33,7 @@ Tokens launch on a bonding curve, graduate to a built-in V2-style DEX at 100K MO
 | 24h % change bug fixed (was storing raw old price) | done |
 | Token names now display in ticker + markets (GraphQL join) | done |
 | About page rewritten in buyer-friendly language | done |
-| Mainnet launch | pending |
+| **Mainnet launch** | ✅ **LIVE** (2026-06-27, chain 143) |
 
 ---
 

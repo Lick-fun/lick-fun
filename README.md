@@ -6,9 +6,9 @@
 [![Solidity](https://img.shields.io/badge/Solidity-0.8.27-blue)](https://soliditylang.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
 [![Foundry](https://img.shields.io/badge/Foundry-latest-orange)](https://getfoundry.sh/)
-[![Tests](https://img.shields.io/badge/Tests-176%20Forge%20•%2061%20Vitest-green)](.)
+[![Tests](https://img.shields.io/badge/Tests-240%20Forge%20•%2061%20Vitest-green)](.)
 
-**Status:** 🟢 **Live on Monad mainnet (chain 143)** · **Reputation sigmoid fix (2026-07-17)** — recalibrated sigmoid steepness (K: 0.15 → 8.0) so wallets with no/low on-chain activity no longer default to ~48 reputation (now ≈3.9); added `isSparse` flag + "Unranked" UI state · 29-finding mainnet security audit completed + all fixes applied (164 → 176 Forge tests) · Phase 3 — custom fee config for all users · **Phase 4 hardening (2026-07-13)** — V2 buyback-and-burn vault live (burn-to-dead-address, works with every ERC-20), vault auto-execution at 50 MON threshold with 5% on-chain slippage cap, untracked-vault-balance Telegram alerting in the keeper, Storj-backed profile metadata (survives Railway redeploys), Sentry error monitoring + Plausible analytics opt-in (env-gated, no-op without DSN), `/terms` and `/privacy` pages (legal-review pending) · **UI overhaul (2026-07-16)** — full Figma redesign (purple/lime theme) merged across every page and component, production infra (Sentry, WalletConnect fail-fast, Storj-backed profile storage) verified intact · **Profile/reputation upgrades (2026-07-16)** — new "First Graduation" badge (12 badges total), on-chain token name/symbol resolution on profile Holdings + Tokens Created lists (fixes blank names from indexer), token page Holders list now shows the bonding curve (pre-grad unsold supply), the DEX liquidity pool (post-grad), and the dead/burn address (🔥 Burned) as labeled rows · **Profile Activity tabs (2026-07-16)** — Activity rows (All/Buys/Sells) now show the token **name** (was symbol only) with USD value traded as primary (MON secondary); Creates tab shows token name + market cap USD; holdings name fallback fixed so on-chain `name()`/`symbol()` resolution fires instead of leaking truncated contract addresses · **Reputation consistency fix (2026-07-16)** — unified the token page + profile page onto a single sigmoid scoring engine (removed divergent legacy linear `computeReputation`), trader-only wallets now get a Starter score (was blank), homepage "Highest Reputation" sort renamed to "Highest Volume" (was volume-sorted under a misleading label), `medianGradVolume` normalized to the 100k MON graduation threshold (was per-profile → always ~1.0), "Never Rug" + "Pre-buy Honest" badges suppressed until their signals are indexed, profile OG/Twitter meta tags migrated to Storj (was local-disk, stale on Railway redeploys). 4 tokens live, fees verified to Safe multisig treasury `0x9F3fDE2C42BA3B00110fC4dc3365782dFE2743fA` (block 83961211).
+**Status:** 🟢 **Live on Monad mainnet (chain 143)** · **V3 self-healing vaults (2026-08-23)** — VaultBuybackBurnV3 + VaultLPSupportV3 live, buyback-and-burn now genuinely autonomous via `reconcileUntracked()` (resolves AUDIT_PREAUDIT.md H-01); Railway keeper env updated (VAULT_IS_V3=true) · **nad.fun-style chart overhaul (2026-08-23)** — candles default, price header (PRICE USD/MON/FDV), timeframe-scoped stats grid, last-price line fixed across chart modes · **Reputation sigmoid fix (2026-07-17)** — recalibrated sigmoid steepness (K: 0.15 → 8.0) so wallets with no/low on-chain activity no longer default to ~48 reputation (now ≈3.9); added `isSparse` flag + "Unranked" UI state · 29-finding mainnet security audit completed + all fixes applied (164 → 176 Forge tests) · Phase 3 — custom fee config for all users · **Phase 4 hardening (2026-07-13)** — V2 buyback-and-burn vault live (burn-to-dead-address, works with every ERC-20), vault auto-execution at 50 MON threshold with 5% on-chain slippage cap, untracked-vault-balance Telegram alerting in the keeper, Storj-backed profile metadata (survives Railway redeploys), Sentry error monitoring + Plausible analytics opt-in (env-gated, no-op without DSN), `/terms` and `/privacy` pages (legal-review pending) · **UI overhaul (2026-07-16)** — full Figma redesign (purple/lime theme) merged across every page and component, production infra (Sentry, WalletConnect fail-fast, Storj-backed profile storage) verified intact · **Profile/reputation upgrades (2026-07-16)** — new "First Graduation" badge (12 badges total), on-chain token name/symbol resolution on profile Holdings + Tokens Created lists (fixes blank names from indexer), token page Holders list now shows the bonding curve (pre-grad unsold supply), the DEX liquidity pool (post-grad), and the dead/burn address (🔥 Burned) as labeled rows · **Profile Activity tabs (2026-07-16)** — Activity rows (All/Buys/Sells) now show the token **name** (was symbol only) with USD value traded as primary (MON secondary); Creates tab shows token name + market cap USD; holdings name fallback fixed so on-chain `name()`/`symbol()` resolution fires instead of leaking truncated contract addresses · **Reputation consistency fix (2026-07-16)** — unified the token page + profile page onto a single sigmoid scoring engine (removed divergent legacy linear `computeReputation`), trader-only wallets now get a Starter score (was blank), homepage "Highest Reputation" sort renamed to "Highest Volume" (was volume-sorted under a misleading label), `medianGradVolume` normalized to the 100k MON graduation threshold (was per-profile → always ~1.0), "Never Rug" + "Pre-buy Honest" badges suppressed until their signals are indexed, profile OG/Twitter meta tags migrated to Storj (was local-disk, stale on Railway redeploys). 4 tokens live, fees verified to Safe multisig treasury `0x9F3fDE2C42BA3B00110fC4dc3365782dFE2743fA` (block 83961211).
 
 ## Overview
 
@@ -139,10 +139,10 @@ RPC: https://testnet-rpc.monad.xyz
 
 ```
 lick-fun/
-├── contracts/          Foundry project (15 Solidity contracts, 176 tests)
-│   ├── src/            15 contracts (Factory, BondingCurve, FeeRouter, VaultBuybackBurnV2, VaultRecouper, …)
-│   ├── script/         Deploy scripts (DeployMainnet.s.sol — mainnet; DeployVestingAndFactory.s.sol — testnet; ReconcileVaults.s.sol)
-│   └── test/           17 test files, 176 Forge tests (incl. AuditFixes.t.sol, VaultsV2.t.sol)
+├── contracts/          Foundry project (Solidity contracts, 240 tests)
+│   ├── src/            Contracts (Factory, BondingCurve, FeeRouter, VaultBuybackBurnV3, VaultLPSupportV3, VaultRecouper, IdleLaunchpad, …)
+│   ├── script/         Deploy scripts (DeployMainnet.s.sol — mainnet; DeployVaultsV3.s.sol — V3 vaults; ReconcileVaults.s.sol)
+│   └── test/           20 test files, 240 Forge tests (incl. AuditFixes.t.sol, VaultsV2.t.sol, VaultBuybackBurnV3.t.sol, VaultLPSupportV3.t.sol, VaultRecouper.t.sol, IdleLaunchpad.t.sol)
 ├── frontend/           Next.js 15.5 (11 pages, wagmi, RainbowKit)
 │   ├── src/app/        Routes: / /create /discover /how-it-works /markets /profile/[address] /token/[id] /terms /privacy
 │   ├── src/instrumentation*  Sentry + instrumentation hooks (env-gated, no-op without DSN)
@@ -293,7 +293,7 @@ ProfileRegistry            Wallet linking (0.1 MON bond, checked refund, anchor 
   - **M-01–M-07** Router lock, CREATE2 guard, SafeERC20, config gating, withdrawLP guard, multisig treasury, checked refund
   - **L-01–L-08** MIN_LIQUIDITY to 0xdead, skim(), checked LP burn, stranded-MON sweep, ctor guards, anchor rotation, receive() restriction
 
-176 Forge tests · 58 vitest tests · All green · 164 includes 15 audit regression + fuzz tests (`test/AuditFixes.t.sol`)
+240 Forge tests · 61 vitest tests · All green · includes audit regression + fuzz tests (`test/AuditFixes.t.sol`) + V3 vault tests (`VaultBuybackBurnV3.t.sol`, `VaultLPSupportV3.t.sol`, `VaultRecouper.t.sol`, `IdleLaunchpad.t.sol`)
 
 ### API security
 - `upload-token` + `register-metadata` require EIP-191 wallet signature (prevents bucket spam + metadata overwrite)
@@ -347,8 +347,10 @@ ProfileRegistry            Wallet linking (0.1 MON bond, checked refund, anchor 
 | + | Full UI overhaul — Figma redesign (purple/lime theme) merged across every page/component | ✅ done |
 | + | Regenerated root pnpm-lock.yaml to include `@sentry/nextjs` (deleted stray `frontend/pnpm-lock.yaml` that was masking the sync issue, Railway `--frozen-lockfile` install was failing) | ✅ done |
 | + | Sitewide RPC optimizations: fallback RPC transports, Multicall3 configuration on Monad, infinite metadata caching (`useTokensMeta`/`useTokenMeta`), consolidated `usePairReserves` multicall, holder query caps (150 traders), aligned balance query polling | ✅ done |
+| + | **V3 self-healing vaults (2026-08-23)** — VaultBuybackBurnV3 + VaultLPSupportV3 deployed + wired (Safe setVaults() executed), `reconcileUntracked()` makes buyback-and-burn autonomous (resolves AUDIT_PREAUDIT.md H-01), Railway keeper env updated (VAULT_IS_V3=true) | ✅ done |
+| + | **nad.fun-style chart overhaul (2026-08-23)** — candles default, price header (PRICE USD/MON/FDV), timeframe-scoped stats grid, last-price line fixed across chart modes, V3 vaults labeled non-clickable in trading feed | ✅ done |
 | -> | ProfileRegistry + VestingController mainnet deploy (Phase 5) | pending |
-176 Forge tests · 58 vitest tests · 15 contracts · 11 pages · All green
+240 Forge tests · 61 vitest tests · All green
 
 ---
 
