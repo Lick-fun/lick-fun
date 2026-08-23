@@ -55,7 +55,7 @@ export default function TokenDetailPage() {
   const creatorAddress = token?.creator ?? "";
   const { data: reputation } = useReputation(creatorAddress);
   const { name: tokenName, symbol: tokenSymbol } = useTokenMeta(tokenId, token?.name ?? "", token?.symbol ?? "");
-  const { bars, resolution, setResolution, isLoading: barsLoading } = useTokenPriceBars(tokenId);
+  const { bars, stats, trades: chartTrades, resolution, setResolution, isLoading: barsLoading } = useTokenPriceBars(tokenId);
   const { data: ipfsMeta } = useTokenIpfsMeta(tokenId);
   const { data: monUsdPrice } = useMonUsdPrice();
   const { config: feeConfig } = useFeeConfig(tokenId);
@@ -292,6 +292,8 @@ export default function TokenDetailPage() {
                 tokenSymbol={displaySymbol}
                 tokenName={displayName}
                 monUsdPrice={monUsdPrice ?? undefined}
+                stats={stats}
+                trades={chartTrades}
               />
             </div>
           </div>

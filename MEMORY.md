@@ -1,5 +1,35 @@
 # Session Memory — 2026-08-23 (newest) — Sitewide RPC Optimization & Envio Indexer Free-Plan Recovery
 
+## Task: nad.fun-style trading chart overhaul (token detail page)
+
+### What changed
+- **`frontend/src/components/token/PriceChart.tsx`** — rebuilt the token detail chart to match nad.fun's
+  trading-chart layout:
+  - **Candles are now the default** chart type (was `line` — the old default made the candle button feel
+    "broken" because the candle series was hidden on every load).
+  - **Price header** above the chart: PRICE USD / PRICE MON / FDV (3-column grid, nad.fun style).
+  - **Timeframe-scoped stats grid** below the chart: TXNS / BUYS / SELLS / VOLUME / BUY VOL / SELL VOL /
+    MAKERS / BUYERS / SELLERS. Stats recompute per selected resolution via a lookback window
+    (`RESOLUTION_WINDOW_SECONDS` — e.g. 1m→1h, 5m→4h, 1H→24h, 1D→30d), matching nad.fun's 30M/1H/4H/24H
+    scoping.
+  - **Last-price dashed line fixed** — was attached to the candle series (hidden in line/bar mode, so the
+    line vanished); moved to the always-mounted line series so it persists across all chart types.
+  - **MCap/Price toggle label clarified** — now shows `→ Price` / `→ MCap` (what clicking does) instead of
+    the current state.
+- **`frontend/src/lib/hooks/useData.ts`** — added `ChartStats` interface + `computeChartStats()`; the
+  `useTokenPriceBars` hook now returns raw `trades` (in addition to `bars`/`stats`) so the chart can compute
+  window-scoped stats client-side.
+- **`frontend/src/app/token/[id]/page.tsx`** — passes `stats` + `trades` through to `<PriceChart>`.
+
+### Notes
+- nad.fun uses the real (licensed) TradingView Charting Library via iframe — we replicate its layout with
+  the already-installed `lightweight-charts` (v5.2.0) instead.
+- Verified `tsc --noEmit` clean on all three touched files.
+
+---
+
+# Session Memory — 2026-08-23 — Sitewide RPC Optimization & Envio Indexer Free-Plan Recovery
+
 ## Task: Sitewide RPC Optimization + Indexer Endpoint Update
 
 ### 1. Envio Indexer Redeployment (Free-Plan Deletion Recovery)

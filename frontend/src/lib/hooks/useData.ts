@@ -1055,6 +1055,60 @@ export interface OHLCBar {
   sellVolume: number;
 }
 
+/** Aggregate trading stats for the chart's stats grid (nad.fun style) */
+export interface ChartStats {
+  /** Total number of trades */
+  txns: number;
+  /** Number of buy trades */
+  buys: number;
+  /** Number of sell trades */
+  sells: number;
+  /** Total MON volume (buy + sell) */
+  volume: number;
+  /** MON volume from buys */
+  buyVol: number;
+  /** MON volume from sells */
+  sellVol: number;
+  /** Unique wallets that traded */
+  makers: number;
+  /** Unique wallets that bought */
+  buyers: number;
+  /** Unique wallets that sold */
+  sellers: number;
+}
+
+function computeChartStats(trades: TradeEntity[]): ChartStats {
+  const makers = new Set<string>();
+  const buyers = new Set<string>();
+  const sellers = new Set<string>();
+  let txns = 0, buys = 0, sells = 0, buyVol = 0, sellVol = 0;
+  for (const t of trades) {
+    const addr = t.trader.toLowerCase();
+    const vol = t.isBuy
+      ? Number(t.amountIn) / 1e18
+      : Number(t.amountOut) / 1e18;
+    txns++;
+    makers.add(addr);
+    if (t.isBuy) {
+      buys++;
+      buyVol += vol;
+      buyers.add(addr);
+    } else {
+      sells++;
+      sellVol += vol;
+      sellers.add(addr);
+    }
+  }
+  return {
+    txns, buys, sells,
+    volume: buyVol + sellVol,
+    buyVol, sellVol,
+    makers: makers.size,
+    buyers: buyers.size,
+    sellers: sellers.size,
+  };
+}
+
 
 /**
  * Derives the effective traded price in MON per token from a single trade.
@@ -1156,5 +1210,7 @@ export function useTokenPriceBars(tokenId: string) {
     [trades, resolution]
   );
 
-  return { bars, resolution, setResolution, isLoading };
+  const stats = useMemo(() => computeChartStats(trades), [trades]);
+
+  return { bars, stats, trades, resolution, setResolution, isLoading };
 }

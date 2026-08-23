@@ -320,6 +320,7 @@ ProfileRegistry            Wallet linking (0.1 MON bond, checked refund, anchor 
 | + | Phase 2: FeeRouter tiers + vaults | ✅ done |
 | + | Phase 3: Custom fee config for all users (applyCustomConfig) | ✅ done |
 | + | Phase 3: PriceChart (volume, OHLC, chart types, MCap/USD/log/fullscreen) | ✅ done |
+| + | **Chart overhaul (2026-08-23)** — nad.fun-style trading chart: candles default, price header (PRICE USD / PRICE MON / FDV), timeframe-scoped stats grid (TXNS/BUYS/SELLS/VOLUME/BUY VOL/SELL VOL/MAKERS/BUYERS/SELLERS), last-price line fixed across all chart modes, clearer MCap/Price toggle | ✅ done |
 | + | Phase 3: Prediction Markets page redesign + parimutuel fix | ✅ done |
 | + | Phase 3: USD MCap display (CoinGecko), founder banner, profile name/avatar | ✅ done |
 | + | Phase 3b: Dev pre-buy model (100% supply to curve, slippage control) | ✅ done |

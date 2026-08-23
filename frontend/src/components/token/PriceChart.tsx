@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { cn } from "@/lib/utils";
-import type { OHLCBar, ChartResolution } from "@/lib/hooks/useData";
+import type { OHLCBar, ChartResolution, ChartStats } from "@/lib/hooks/useData";
 import {
   BarChart2,
   TrendingUp,
@@ -157,7 +157,24 @@ interface PriceChartProps {
   tokenName?: string;
   /** Current MON/USD price for USD conversion; supply from a price feed or leave undefined */
   monUsdPrice?: number;
+  /** Aggregate trading stats for the stats grid (nad.fun style) */
+  stats?: ChartStats | null;
+  /** Raw trades — used to compute timeframe-scoped stats (nad.fun scopes stats to the selected window) */
+  trades?: { trader: string; isBuy: boolean; amountIn: bigint; amountOut: bigint; blockTimestamp: bigint }[];
 }
+
+/** Lookback window (seconds) per resolution — matches nad.fun's 30M/1H/4H/24H scoping */
+const RESOLUTION_WINDOW_SECONDS: Partial<Record<ChartResolution, number>> = {
+  "30S": 30 * 60,
+  "1": 60 * 60,
+  "5": 4 * 60 * 60,
+  "15": 12 * 60 * 60,
+  "60": 24 * 60 * 60,
+  "240": 3 * 24 * 60 * 60,
+  "1D": 30 * 24 * 60 * 60,
+  "1W": 90 * 24 * 60 * 60,
+  "1M": 365 * 24 * 60 * 60,
+};
 
 export function PriceChart({
   bars,
@@ -167,6 +184,8 @@ export function PriceChart({
   tokenSymbol = "",
   tokenName = "",
   monUsdPrice,
+  stats,
+  trades,
 }: PriceChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -181,7 +200,9 @@ export function PriceChart({
   const wheelHandlerRef = useRef<((e: WheelEvent) => void) | null>(null);
   const barsRef = useRef<OHLCBar[]>(bars);
 
-  const [chartType, setChartType] = useState<ChartType>("line");
+  // Default to CANDLES — the primary trading view (nad.fun default). Line
+  // mode was the old default and made the candle button feel "broken".
+  const [chartType, setChartType] = useState<ChartType>("candle");
 
   const [quoteMode, setQuoteMode] = useState<QuoteMode>("USD");
   const [displayMode, setDisplayMode] = useState<DisplayMode>("mcap");
@@ -284,8 +305,9 @@ export function PriceChart({
       smaSeriesRef.current.setData(computeSma(b, 9, mult));
     }
 
-    // Update last-price dashed line
-    if (candleSeriesRef.current && b.length > 0) {
+    // Update last-price dashed line — works in every chart mode now that
+    // the price line lives on the always-mounted line series.
+    if (b.length > 0) {
       const lastClose = b[b.length - 1].close * mult;
       if (lastPriceLineRef.current) {
         lastPriceLineRef.current.applyOptions({ price: lastClose });
@@ -413,8 +435,21 @@ export function PriceChart({
       });
       candleSeriesRef.current = candles;
 
-      // ── Last-price dashed line ──
-      const lastPriceLine = candles.createPriceLine({
+      // ── Line series (hidden by default) ──
+      const line = chart.addSeries(LineSeries, {
+        color: C.teal,
+        lineWidth: 2,
+        priceScaleId: "right",
+        visible: false,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+      lineSeriesRef.current = line;
+
+      // ── Last-price dashed line — attached to the LINE series so it stays
+      // visible in every chart mode (it was previously bound to the candle
+      // series, which is hidden in line/bar mode, making the line vanish). ──
+      const lastPriceLine = line.createPriceLine({
         price: 0,
         color: C.lastPrice,
         lineWidth: 1,
@@ -434,17 +469,6 @@ export function PriceChart({
         lastValueVisible: false,
       });
       smaSeriesRef.current = sma;
-
-      // ── Line series (hidden by default) ──
-      const line = chart.addSeries(LineSeries, {
-        color: C.teal,
-        lineWidth: 2,
-        priceScaleId: "right",
-        visible: false,
-        priceLineVisible: false,
-        lastValueVisible: false,
-      });
-      lineSeriesRef.current = line;
 
       // ── Bar series (hidden by default) ──
       const bars2 = chart.addSeries(BarSeries, {
@@ -660,6 +684,56 @@ export function PriceChart({
   const quoteSymbol = quoteMode === "USD" ? "$" : "MON";
   const resolutionLabel =
     [...INTRADAY, ...DAILY].find((r) => r.value === resolution)?.label ?? resolution;
+
+  /* ── Price header values (nad.fun style: PRICE USD / PRICE MON / FDV) ── */
+  const lastPriceMon = lastBar ? lastBar.close : 0;
+  const priceUsd = lastPriceMon * (monUsdPrice ?? 0);
+  const fdv = lastPriceMon * TOTAL_SUPPLY;
+  const fdvUsd = fdv * (monUsdPrice ?? 0);
+
+  /* ── Stats grid rows (nad.fun style), scoped to the selected timeframe ── */
+  const windowStats = useMemo(() => {
+    if (!trades || trades.length === 0) return null;
+    const windowSecs = RESOLUTION_WINDOW_SECONDS[resolution];
+    if (!windowSecs) return stats ?? null; // no window mapping → all-time
+    const cutoff = Math.floor(Date.now() / 1000) - windowSecs;
+    const recent = trades.filter((t) => Number(t.blockTimestamp) >= cutoff);
+    if (recent.length === 0) return null;
+    const makers = new Set<string>();
+    const buyers = new Set<string>();
+    const sellers = new Set<string>();
+    let txns = 0, buys = 0, sells = 0, buyVol = 0, sellVol = 0;
+    for (const t of recent) {
+      const addr = t.trader.toLowerCase();
+      const vol = t.isBuy ? Number(t.amountIn) / 1e18 : Number(t.amountOut) / 1e18;
+      txns++;
+      makers.add(addr);
+      if (t.isBuy) { buys++; buyVol += vol; buyers.add(addr); }
+      else { sells++; sellVol += vol; sellers.add(addr); }
+    }
+    return {
+      txns, buys, sells,
+      volume: buyVol + sellVol,
+      buyVol, sellVol,
+      makers: makers.size,
+      buyers: buyers.size,
+      sellers: sellers.size,
+    } as ChartStats;
+  }, [trades, resolution, stats]);
+
+  const statsRows: { label: string; value: string; color?: string }[] = windowStats
+    ? [
+        { label: "TXNS", value: formatVol(windowStats.txns) },
+        { label: "BUYS", value: formatVol(windowStats.buys), color: C.teal },
+        { label: "SELLS", value: formatVol(windowStats.sells), color: C.red },
+        { label: "VOLUME", value: `${formatVol(windowStats.volume)} MON` },
+        { label: "BUY VOL", value: `${formatVol(windowStats.buyVol)} MON`, color: C.teal },
+        { label: "SELL VOL", value: `${formatVol(windowStats.sellVol)} MON`, color: C.red },
+        { label: "MAKERS", value: formatVol(windowStats.makers) },
+        { label: "BUYERS", value: formatVol(windowStats.buyers), color: C.teal },
+        { label: "SELLERS", value: formatVol(windowStats.sellers), color: C.red },
+      ]
+    : [];
   // Real data sparsity, not a bug: this timeframe simply doesn't have many
   // real trades yet. Show a subtle hint pointing users to a longer interval
   // rather than silently showing a near-empty chart.
@@ -676,6 +750,34 @@ export function PriceChart({
       )}
       style={{ background: isFullscreen ? C.bg : undefined }}
     >
+      {/* ── Price header: PRICE USD / PRICE MON / FDV (nad.fun style) ────── */}
+      <div className="grid grid-cols-3 gap-2 mb-2 px-0.5">
+        <div className="flex flex-col">
+          <span className="text-[10px] font-extrabold tracking-wide" style={{ color: C.textMuted }}>
+            PRICE USD
+          </span>
+          <span className="text-sm font-extrabold" style={{ color: C.text }}>
+            ${formatPrice(priceUsd)}
+          </span>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-[10px] font-extrabold tracking-wide" style={{ color: C.textMuted }}>
+            PRICE MON
+          </span>
+          <span className="text-sm font-extrabold" style={{ color: C.text }}>
+            {formatPrice(lastPriceMon)} MON
+          </span>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-[10px] font-extrabold tracking-wide" style={{ color: C.textMuted }}>
+            FDV
+          </span>
+          <span className="text-sm font-extrabold" style={{ color: C.text }}>
+            ${formatPrice(fdvUsd)}
+          </span>
+        </div>
+      </div>
+
       {/* ── Top toolbar: timeframe buttons + right-side controls ────────── */}
       <div className="flex items-center gap-1 flex-wrap mb-1.5 px-0.5">
         {/* Token label */}
@@ -786,7 +888,7 @@ export function PriceChart({
 
           <div className="w-px h-3 mx-0.5" style={{ backgroundColor: C.border }} />
 
-          {/* MCap / Price toggle */}
+          {/* MCap / Price toggle — label shows what clicking switches TO */}
           <button
             onClick={() => setDisplayMode((m) => (m === "price" ? "mcap" : "price"))}
             className="px-1.5 py-0.5 rounded text-[10px] font-extrabold transition-colors border"
@@ -797,7 +899,7 @@ export function PriceChart({
             }
             title="Toggle between Price and Market Cap"
           >
-            {displayMode === "price" ? "MCap" : "Price"}
+            {displayMode === "mcap" ? "→ Price" : "→ MCap"}
           </button>
 
           {/* USD / MON toggle */}
@@ -905,6 +1007,22 @@ export function PriceChart({
           </div>
         )}
       </div>
+
+      {/* ── Stats grid (nad.fun style): 3×3 grid of trading stats ─────── */}
+      {stats && (
+        <div className="grid grid-cols-3 gap-x-4 gap-y-1.5 mt-2 px-0.5">
+          {statsRows.map((row) => (
+            <div key={row.label} className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-extrabold tracking-wide" style={{ color: C.textMuted }}>
+                {row.label}
+              </span>
+              <span className="text-[11px] font-extrabold" style={{ color: row.color ?? C.text }}>
+                {row.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* ── Sparse-data hint — shown when this timeframe has very few real
            candles (real data, not a bug). Points users to a longer interval

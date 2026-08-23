@@ -29,6 +29,7 @@ Tokens launch on a bonding curve, graduate to a built-in V2-style DEX at 100K MO
 | Profile custom name + avatar (wallet-signed, IPFS) | done |
 | Ticker redesigned as full-width auto-scrolling marquee | done |
 | Charts default to MCap + USD view | done |
+| Chart overhaul — nad.fun-style trading chart (candles default, price header, timeframe-scoped stats grid) | done |
 | 24h % change bug fixed (was storing raw old price) | done |
 | Token names now display in ticker + markets (GraphQL join) | done |
 | About page rewritten in buyer-friendly language | done |
