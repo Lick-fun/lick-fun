@@ -18,36 +18,13 @@
  * (no wagmi/React dependency) reading directly from the configured Monad RPC.
  */
 
-import { createPublicClient, http, defineChain } from "viem";
+import { getServerRpcClient } from "@/lib/server/rpcClient";
 
-// Server-side code (no browser Origin header) must NOT use an
-// origin-restricted Alchemy key — Alchemy's domain allowlist only inspects
-// the Origin/Referer header, which Node.js server requests never send, so a
-// browser-restricted key gets rejected here with "Unspecified origin not on
-// whitelist". Prefer a dedicated, unrestricted server key (MONAD_RPC_URL);
-// fall back to the public browser var only if no server override is set.
-const RPC_URL =
-  process.env.MONAD_RPC_URL ||
-  process.env.NEXT_PUBLIC_MONAD_RPC ||
-  "https://rpc.monad.xyz";
-
-const monadMainnet = defineChain({
-  id: 143,
-  name: "Monad",
-  nativeCurrency: { name: "MON", symbol: "MON", decimals: 18 },
-  rpcUrls: { default: { http: [RPC_URL] } },
-});
-
-let _client: ReturnType<typeof createPublicClient> | null = null;
-
-function getClient() {
-  if (_client) return _client;
-  _client = createPublicClient({
-    chain: monadMainnet,
-    transport: http(RPC_URL),
-  });
-  return _client;
-}
+// Shared batched server RPC client (lib/server/rpcClient.ts). RPC provider:
+// Ankr Monad mainnet (migrated 2026-08-29) — path-based key, no Origin
+// allowlist, so it works server-side. MONAD_RPC_URL keeps server traffic on
+// its own rate budget, independent of the browser key.
+const client = getServerRpcClient();
 
 const ERC20_NAME_SYMBOL_ABI = [
   { type: "function", name: "name", inputs: [], outputs: [{ type: "string" }], stateMutability: "view" },
@@ -73,7 +50,6 @@ export async function resolveTokenMeta(
   }
 
   try {
-    const client = getClient();
     const address = tokenId as `0x${string}`;
     const [name, symbol] = await Promise.all([
       hasName

@@ -116,6 +116,7 @@ export function useFeeEvents(tokenId: string | undefined) {
       };
     },
     refetchInterval: 30_000,
+    staleTime: 20_000,
   });
 }
 

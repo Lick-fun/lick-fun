@@ -127,6 +127,7 @@ export function useAllTokens() {
       );
     },
     refetchInterval: MOCK_MODE ? false : 15_000, // live prices on home + discover grids
+    staleTime: 10_000, // share across concurrent users within the poll window
   });
 }
 
@@ -149,6 +150,7 @@ export function useToken(tokenId: string) {
       return decorateToken(toBigIntToken(res.Token_by_pk));
     },
     refetchInterval: MOCK_MODE ? false : 8_000, // live price on token detail page
+    staleTime: 5_000,
   });
 }
 
@@ -168,6 +170,7 @@ export function useTokenTrades(tokenId: string) {
       return ((res.Trade as unknown[]) ?? []).map((r) => toBigIntTrade(r));
     },
     refetchInterval: MOCK_MODE ? false : 15_000, // keep recent trades list fresh
+    staleTime: 10_000,
   });
 }
 
@@ -342,6 +345,7 @@ export function useRecentTrades(limit: number = 10) {
       return ((res.Trade as unknown[]) ?? []).map((r) => toBigIntTrade(r));
     },
     refetchInterval: MOCK_MODE ? false : 20_000, // refresh every 20s for live feed
+    staleTime: 15_000,
   });
 }
 
@@ -457,6 +461,7 @@ export function useTokenPriceChanges(
       return map;
     },
     refetchInterval: 30_000, // refresh every 30s (was 15s — this data is a slow-moving reference price)
+    staleTime: 20_000,
     enabled: tokenIds.length > 0,
   });
 }
@@ -1203,6 +1208,7 @@ export function useTokenPriceBars(tokenId: string) {
       return ((res.Trade as unknown[]) ?? []).map((r) => toBigIntTrade(r));
     },
     refetchInterval: 15_000,
+    staleTime: 10_000,
   });
 
   const bars = useMemo(

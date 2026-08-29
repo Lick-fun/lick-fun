@@ -19,7 +19,8 @@
 
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { createPublicClient, http, parseAbiItem, defineChain } from "viem";
+import { parseAbiItem } from "viem";
+import { getServerRpcClient } from "@/lib/server/rpcClient";
 
 /* ── Event definitions ──────────────────────────────────────────────────── */
 
@@ -36,35 +37,20 @@ const SELL_EVENT = parseAbiItem(
 const MAX_LOOKBACK = 200_000n;
 /** Fallback start block: Monad mainnet contract deploy block. */
 const MONAD_DEPLOY_BLOCK = 83_961_211n;
-/** Maximum block span per getLogs call — chunked defensively. */
-const MAX_LOG_CHUNK = 500_000n;
+/** Largest single getLogs window we try before bisecting (RPC audit 2026-08-29). */
+const MAX_LOG_CHUNK = 50_000n;
+/** Floor for adaptive bisection — below this, stop retrying and move on. */
+const MIN_LOG_CHUNK = 2_000n;
 
 /**
- * Monad mainnet RPC (Alchemy PAYG — no eth_getLogs block-range limit).
+ * Shared batched server RPC client (lib/server/rpcClient.ts).
  *
- * Server-side code (no browser Origin header) must NOT use an
- * origin-restricted Alchemy key — Alchemy's domain allowlist only inspects
- * the Origin/Referer header, which Node.js server requests never send, so a
- * browser-restricted key gets rejected here with "Unspecified origin not on
- * whitelist". Prefer a dedicated, unrestricted server key (MONAD_RPC_URL);
- * fall back to the public browser var only if no server override is set.
+ * RPC provider: Ankr Monad mainnet (migrated 2026-08-29). Ankr keys are
+ * path-based (no Origin/Referer allowlist), so the same URL works from
+ * browser and server — but MONAD_RPC_URL keeps server traffic on its own
+ * rate budget, independent of the browser key.
  */
-const RPC_URL =
-  process.env.MONAD_RPC_URL ||
-  process.env.NEXT_PUBLIC_MONAD_RPC ||
-  "https://rpc.monad.xyz";
-
-const monadMainnet = defineChain({
-  id: 143,
-  name: "Monad",
-  nativeCurrency: { name: "MON", symbol: "MON", decimals: 18 },
-  rpcUrls: { default: { http: [RPC_URL] } },
-});
-
-const publicClient = createPublicClient({
-  chain: monadMainnet,
-  transport: http(RPC_URL),
-});
+const publicClient = getServerRpcClient();
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */
 
@@ -72,6 +58,36 @@ const publicClient = createPublicClient({
  * Fetch CurveBuy/CurveSell logs for a curve address in [fromBlock, toBlock],
  * chunking the range defensively to avoid oversized single requests.
  */
+/**
+ * Fetch CurveBuy/CurveSell logs for a curve address in [fromBlock, toBlock].
+ *
+ * Adaptive bisection (RPC audit 2026-08-29): walk the range in MAX_LOG_CHUNK
+ * windows; if the RPC rejects a window (range cap / rate limit), bisect it
+ * and retry both halves down to MIN_LOG_CHUNK. Never trust one big window —
+ * a single oversized getLogs call fails the whole query with no data.
+ */
+async function fetchLogsInRange(
+  address: `0x${string}`,
+  event: typeof BUY_EVENT | typeof SELL_EVENT,
+  fromBlock: bigint,
+  toBlock: bigint
+): Promise<Awaited<ReturnType<typeof publicClient.getLogs>>> {
+  if (fromBlock > toBlock) return [];
+  try {
+    return await publicClient.getLogs({ address, event, fromBlock, toBlock });
+  } catch {
+    // RPC rejected the range → bisect and retry both halves
+    const span = toBlock - fromBlock;
+    if (span <= MIN_LOG_CHUNK) return [];
+    const mid = fromBlock + span / 2n;
+    const [left, right] = await Promise.all([
+      fetchLogsInRange(address, event, fromBlock, mid),
+      fetchLogsInRange(address, event, mid + 1n, toBlock),
+    ]);
+    return [...left, ...right];
+  }
+}
+
 async function getTradeLogs(
   curveAddr: `0x${string}`,
   fromBlock: bigint,
@@ -85,18 +101,8 @@ async function getTradeLogs(
     const end = cursor + MAX_LOG_CHUNK > toBlock ? toBlock : cursor + MAX_LOG_CHUNK;
 
     const [buyLogs, sellLogs] = await Promise.all([
-      publicClient.getLogs({
-        address: curveAddr,
-        event: BUY_EVENT,
-        fromBlock: cursor,
-        toBlock: end,
-      }),
-      publicClient.getLogs({
-        address: curveAddr,
-        event: SELL_EVENT,
-        fromBlock: cursor,
-        toBlock: end,
-      }),
+      fetchLogsInRange(curveAddr, BUY_EVENT, cursor, end),
+      fetchLogsInRange(curveAddr, SELL_EVENT, cursor, end),
     ]);
 
     buys.push(...buyLogs);

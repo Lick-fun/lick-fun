@@ -70,16 +70,23 @@ if (!projectId) {
 
 // ─── RPC request batching & fallback ──────────────────────────────────────────
 // Coalesces many independent eth_call/eth_getBalance requests fired in the same
-// tick (e.g. useBondingCurveRead's 8 reads, holder/holdings balanceOf multicalls,
-// name()/symbol() resolution) into a single HTTP round-trip via JSON-RPC batching.
-// `wait: 0` flushes on the next microtask so it doesn't add perceptible latency.
-// Viem fallback transport ensures seamless automatic failover if the primary RPC
-// hits rate limits or experiences downtime.
-const transportBatchConfig = { batch: { wait: 0 }, retryCount: 2 };
+// tick (e.g. holder/holdings balanceOf multicalls, name()/symbol() resolution)
+// into fewer HTTP round-trips via JSON-RPC batching. batchSize 40 / wait 50ms
+// (RPC audit 2026-08-29) — up to 40 calls leave as one request with a 50ms
+// flush window; imperceptible latency, dramatically fewer requests.
+// Viem fallback transport ensures seamless automatic failover if the primary
+// RPC hits rate limits or experiences downtime.
+const transportBatchConfig = {
+  batch: { batchSize: 40, wait: 50 },
+  retryCount: 2,
+  retryDelay: 500,
+};
 
 const testnetPrimaryRpc = process.env.NEXT_PUBLIC_MONAD_TESTNET_RPC || "https://testnet-rpc.monad.xyz";
 const testnetFallbackRpc = "https://testnet-rpc.monad.xyz";
 
+// Mainnet: Ankr (migrated 2026-08-29). Fallback to the public endpoint only
+// if the primary fails — the public endpoint rate-limits hard under load.
 const mainnetPrimaryRpc = process.env.NEXT_PUBLIC_MONAD_RPC || "https://rpc.monad.xyz";
 const mainnetFallbackRpc = "https://rpc.monad.xyz";
 

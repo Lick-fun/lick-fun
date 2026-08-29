@@ -65,6 +65,7 @@ export function useCreatorFees(creator: string | undefined) {
       return feesByToken;
     },
     refetchInterval: 45_000, // refresh every 45s
+    staleTime: 30_000,
   });
 }
 
@@ -96,6 +97,7 @@ export function useCreatorFeesForToken(tokenId: string | undefined) {
       return total;
     },
     refetchInterval: 45_000,
+    staleTime: 30_000,
   });
 }
 

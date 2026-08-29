@@ -26,6 +26,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
           queries: {
             retry: false,
             refetchOnWindowFocus: false,
+            // ── Background-tab guard (RPC audit 2026-08-29) ────────────────
+            // Hidden tabs do ZERO polling. React Query's refetchInterval
+            // keeps running in background tabs by default — with dozens of
+            // pollers sitewide, hidden tabs were hammering the RPC 24/7 for
+            // data nobody was looking at. Individual hooks can still opt
+            // back in with `refetchIntervalInBackground: true` if ever
+            // needed (none currently do).
+            refetchIntervalInBackground: false,
             // Default cache lifetimes. Individual hooks that need live-polling
             // data (prices, trades, migration status) set their own explicit
             // `refetchInterval`/`staleTime` and override these — this default

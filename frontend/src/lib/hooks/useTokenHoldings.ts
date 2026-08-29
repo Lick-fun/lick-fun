@@ -172,6 +172,7 @@ export function useTokenHoldings(
       return ((res.Trade as unknown[]) ?? []).map((r) => toBigIntTrade(r));
     },
     refetchInterval: 20_000,
+    staleTime: 15_000,
   });
 
   // Step 2: Aggregate trades to find candidate tokens
@@ -201,6 +202,7 @@ export function useTokenHoldings(
     query: {
       enabled: balanceContracts.length > 0,
       refetchInterval: 45_000,
+      staleTime: 30_000,
     },
   });
 
@@ -242,6 +244,7 @@ export function useTokenHoldings(
       return map;
     },
     refetchInterval: 15_000, // live prices
+    staleTime: 10_000,
   });
 
   // Step 5: Compute final holdings

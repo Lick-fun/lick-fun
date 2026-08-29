@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useReadContract, useReadContracts, useWriteContract } from "wagmi";
 import { type Abi } from "viem";
 
@@ -474,57 +475,96 @@ export function estimateDevBuyTokens(monAmountWei: bigint): bigint {
 /* ──────────────────────────────────────────────────────────────────────────────── */
 
 export function useBondingCurveRead(curveAddress: `0x${string}`) {
-  const { data: realMon } = useReadContract({
-    address: curveAddress,
-    abi: BondingCurveABI,
-    functionName: "realMon",
-  });
-  const { data: soldTokens } = useReadContract({
-    address: curveAddress,
-    abi: BondingCurveABI,
-    functionName: "soldTokens",
-  });
-  const { data: graduated } = useReadContract({
-    address: curveAddress,
-    abi: BondingCurveABI,
-    functionName: "graduated",
-  });
-  const { data: progress } = useReadContract({
-    address: curveAddress,
-    abi: BondingCurveABI,
-    functionName: "getProgress",
-  });
-  const { data: creator } = useReadContract({
-    address: curveAddress,
-    abi: BondingCurveABI,
-    functionName: "creator",
-  });
-  const { data: penaltyBps } = useReadContract({
-    address: curveAddress,
-    abi: BondingCurveABI,
-    functionName: "getAntiSnipingPenaltyBps",
-  });
-  const { data: vMon } = useReadContract({
-    address: curveAddress,
-    abi: BondingCurveABI,
-    functionName: "VIRTUAL_MON",
-  });
-  const { data: vTokens } = useReadContract({
-    address: curveAddress,
-    abi: BondingCurveABI,
-    functionName: "VIRTUAL_TOKENS",
+  // ── Single multicall (RPC audit 2026-08-29) ──────────────────────────────
+  // Was 8 separate useReadContract calls = 8× the requests of one multicall.
+  // All 8 fields come from the same curve contract, so they batch into ONE
+  // useReadContracts round-trip. VIRTUAL_MON/VIRTUAL_TOKENS are constants —
+  // they never change, so they're read once and cached forever (staleTime:
+  // Infinity semantics via a separate one-shot multicall below).
+  const { data } = useReadContracts({
+    contracts: [
+      {
+        address: curveAddress,
+        abi: BondingCurveABI,
+        functionName: "realMon" as const,
+      },
+      {
+        address: curveAddress,
+        abi: BondingCurveABI,
+        functionName: "soldTokens" as const,
+      },
+      {
+        address: curveAddress,
+        abi: BondingCurveABI,
+        functionName: "graduated" as const,
+      },
+      {
+        address: curveAddress,
+        abi: BondingCurveABI,
+        functionName: "getProgress" as const,
+      },
+      {
+        address: curveAddress,
+        abi: BondingCurveABI,
+        functionName: "creator" as const,
+      },
+      {
+        address: curveAddress,
+        abi: BondingCurveABI,
+        functionName: "getAntiSnipingPenaltyBps" as const,
+      },
+    ],
+    query: {
+      enabled: !!curveAddress,
+      // Live curve state (realMon/soldTokens move on every trade) — poll
+      // modestly; the token page's indexer-driven price updates every 8s
+      // anyway, so this only needs to stay roughly in sync.
+      staleTime: 15_000,
+      refetchInterval: 15_000,
+    },
   });
 
+  // Constants (VIRTUAL_MON / VIRTUAL_TOKENS) never change — one-shot read,
+  // cached for the session. No polling.
+  const { data: constants } = useReadContracts({
+    contracts: [
+      {
+        address: curveAddress,
+        abi: BondingCurveABI,
+        functionName: "VIRTUAL_MON" as const,
+      },
+      {
+        address: curveAddress,
+        abi: BondingCurveABI,
+        functionName: "VIRTUAL_TOKENS" as const,
+      },
+    ],
+    query: {
+      enabled: !!curveAddress,
+      staleTime: Infinity,
+      gcTime: Infinity,
+    },
+  });
+
+  const realMon = data?.[0]?.result as bigint | undefined;
+  const soldTokens = data?.[1]?.result as bigint | undefined;
+  const graduated = data?.[2]?.result as boolean | undefined;
+  const progress = data?.[3]?.result as bigint | undefined;
+  const creator = data?.[4]?.result as string | undefined;
+  const penaltyBps = data?.[5]?.result as bigint | undefined;
+  const vMon = constants?.[0]?.result as bigint | undefined;
+  const vTokens = constants?.[1]?.result as bigint | undefined;
+
   return {
-    realMon: (realMon as bigint) ?? 0n,
-    soldTokens: (soldTokens as bigint) ?? 0n,
-    graduated: (graduated as boolean) ?? false,
-    progressBps: (progress as bigint) ?? 0n,
-    creator: (creator as string) ?? "",
-    penaltyBps: (penaltyBps as bigint) ?? 0n,
-    virtualMon: (vMon as bigint) ?? VIRTUAL_MON,
-    virtualTokens: (vTokens as bigint) ?? VIRTUAL_TOKENS,
-    price: getTokenPrice((realMon as bigint) ?? 0n, (soldTokens as bigint) ?? 0n),
+    realMon: realMon ?? 0n,
+    soldTokens: soldTokens ?? 0n,
+    graduated: graduated ?? false,
+    progressBps: progress ?? 0n,
+    creator: creator ?? "",
+    penaltyBps: penaltyBps ?? 0n,
+    virtualMon: vMon ?? VIRTUAL_MON,
+    virtualTokens: vTokens ?? VIRTUAL_TOKENS,
+    price: getTokenPrice(realMon ?? 0n, soldTokens ?? 0n),
   };
 }
 
@@ -561,59 +601,85 @@ export interface PredictionMarketStruct {
 }
 
 export function usePredictionMarketRead(tokenAddress: `0x${string}`, userAddress?: `0x${string}`) {
-  const { data: marketRaw } = useReadContract({
-    address: PREDICTION_MARKET_ADDRESS,
-    abi: PredictionMarketABI,
-    functionName: "markets",
-    args: [tokenAddress],
+  // ── Single multicall (RPC audit 2026-08-29) ──────────────────────────────
+  // Was 5 separate useReadContract calls against the same contract = 5× the
+  // requests. All 5 batch into ONE useReadContracts round-trip.
+  // (Contracts array built in a typed variable — inline conditional spreads
+  // break wagmi's contextual typing of the contracts tuple.)
+  const contracts = useMemo(() => {
+    const base = [
+      {
+        address: PREDICTION_MARKET_ADDRESS,
+        abi: PredictionMarketABI,
+        functionName: "markets" as const,
+        args: [tokenAddress] as const,
+      },
+      {
+        address: PREDICTION_MARKET_ADDRESS,
+        abi: PredictionMarketABI,
+        functionName: "getOdds" as const,
+        args: [tokenAddress] as const,
+      },
+    ];
+    if (!userAddress) return base;
+    return [
+      ...base,
+      {
+        address: PREDICTION_MARKET_ADDRESS,
+        abi: PredictionMarketABI,
+        functionName: "yesBets" as const,
+        args: [tokenAddress, userAddress] as const,
+      },
+      {
+        address: PREDICTION_MARKET_ADDRESS,
+        abi: PredictionMarketABI,
+        functionName: "noBets" as const,
+        args: [tokenAddress, userAddress] as const,
+      },
+      {
+        address: PREDICTION_MARKET_ADDRESS,
+        abi: PredictionMarketABI,
+        functionName: "winningsClaimed" as const,
+        args: [tokenAddress, userAddress] as const,
+      },
+    ];
+  }, [tokenAddress, userAddress]);
+
+  const { data } = useReadContracts({
+    contracts,
+    query: {
+      enabled: PREDICTION_MARKET_DEPLOYED && !!tokenAddress,
+      staleTime: 15_000,
+      refetchInterval: 15_000,
+    },
   });
-  const { data: odds } = useReadContract({
-    address: PREDICTION_MARKET_ADDRESS,
-    abi: PredictionMarketABI,
-    functionName: "getOdds",
-    args: [tokenAddress],
-  });
-  const { data: yesBet } = useReadContract({
-    address: PREDICTION_MARKET_ADDRESS,
-    abi: PredictionMarketABI,
-    functionName: "yesBets",
-    args: userAddress ? [tokenAddress, userAddress] : undefined,
-    query: { enabled: !!userAddress },
-  });
-  const { data: noBet } = useReadContract({
-    address: PREDICTION_MARKET_ADDRESS,
-    abi: PredictionMarketABI,
-    functionName: "noBets",
-    args: userAddress ? [tokenAddress, userAddress] : undefined,
-    query: { enabled: !!userAddress },
-  });
-  const { data: claimed } = useReadContract({
-    address: PREDICTION_MARKET_ADDRESS,
-    abi: PredictionMarketABI,
-    functionName: "winningsClaimed",
-    args: userAddress ? [tokenAddress, userAddress] : undefined,
-    query: { enabled: !!userAddress },
-  });
+
+  const marketRaw = data?.[0]?.result as
+    | readonly [string, string, bigint, bigint, boolean, boolean, boolean, bigint]
+    | undefined;
+  const odds = data?.[1]?.result as readonly [bigint, bigint] | undefined;
+  const yesBet = userAddress ? (data?.[2]?.result as bigint | undefined) : undefined;
+  const noBet = userAddress ? (data?.[3]?.result as bigint | undefined) : undefined;
+  const claimed = userAddress ? (data?.[4]?.result as boolean | undefined) : undefined;
 
   // wagmi returns the struct as an array (tuple) — normalize to a typed object.
   // markets[token] == address(0) means no market exists for this token.
-  const raw = marketRaw as readonly [string, string, bigint, bigint, boolean, boolean, boolean, bigint] | undefined;
-  const market: PredictionMarketStruct | null = raw && raw[0] !== "0x0000000000000000000000000000000000000000"
+  const market: PredictionMarketStruct | null = marketRaw && marketRaw[0] !== "0x0000000000000000000000000000000000000000"
     ? {
-        token: raw[0],
-        curve: raw[1],
-        totalYesMON: raw[2],
-        totalNoMON: raw[3],
-        resolved: raw[4],
-        outcome: raw[5],
-        cancelled: raw[6],
-        closeTime: raw[7],
+        token: marketRaw[0],
+        curve: marketRaw[1],
+        totalYesMON: marketRaw[2],
+        totalNoMON: marketRaw[3],
+        resolved: marketRaw[4],
+        outcome: marketRaw[5],
+        cancelled: marketRaw[6],
+        closeTime: marketRaw[7],
       }
     : null;
 
   // getOdds returns basis points (0–10000). Convert to percentages here so
   // callers don't have to remember the unit.
-  const oddsRaw = odds as readonly [bigint, bigint] | undefined;
+  const oddsRaw = odds;
   const oddsPct = oddsRaw
     ? {
         yesOdds: Number(oddsRaw[0]) / 100,
@@ -624,9 +690,9 @@ export function usePredictionMarketRead(tokenAddress: `0x${string}`, userAddress
   return {
     market,
     odds: oddsPct,
-    yesBet: (yesBet as bigint) ?? 0n,
-    noBet: (noBet as bigint) ?? 0n,
-    claimed: (claimed as boolean) ?? false,
+    yesBet: yesBet ?? 0n,
+    noBet: noBet ?? 0n,
+    claimed: claimed ?? false,
   };
 }
 
@@ -816,6 +882,7 @@ export function useTokenPair(tokenAddress: `0x${string}`) {
       // Poll every 8s so the UI updates shortly after migration completes.
       // Once migrated, `refetchInterval` returns `false` to stop polling —
       // a resolved pair address never changes, so there's nothing to catch.
+      staleTime: 5_000,
       refetchInterval: (query) => {
         const raw = query.state.data as `0x${string}` | undefined;
         const migrated =

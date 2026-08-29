@@ -16,6 +16,7 @@ export function useMonBalance(address: string | undefined) {
     query: {
       enabled,
       refetchInterval: 45_000, // refresh every 45s
+      staleTime: 30_000,
     },
   });
 
