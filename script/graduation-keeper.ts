@@ -69,6 +69,18 @@ const VAULT_POLL_MS = Number(process.env.VAULT_POLL_INTERVAL_MS ?? 60_000);
 // ONE_SHOT=true: poll once and exit (used by GitHub Actions cron job)
 const ONE_SHOT = process.env.ONE_SHOT === "true";
 
+// Envio indexer GraphQL endpoint — used to SEED the knownTokens map at
+// startup instead of scanning TokenCreated logs from the deploy block.
+// Railway's filesystem is ephemeral: the .keeper-checkpoint.json written by
+// syncKnownTokens() is wiped on every redeploy, so without a seed the first
+// boot after each deploy would rescan ~16M blocks in 1k chunks (~16k RPC
+// requests, hours). One GraphQL query returns every token instantly.
+// Optional — if unset (or the query fails), the keeper falls back to the
+// checkpointed log scan, which still works (just slower on a cold start).
+const ENVIO_GRAPHQL_URL = process.env.ENVIO_GRAPHQL_URL ??
+  process.env.NEXT_PUBLIC_ENVIO_GRAPHQL_URL ??
+  "";
+
 /// @notice Execution threshold — must match VaultBuybackBurn/VaultLPSupport constant (50 MON).
 const EXECUTION_THRESHOLD = 50n * 10n ** 18n;
 
@@ -307,6 +319,60 @@ function saveCheckpoint(block: bigint): void {
 /** Next block to scan for TokenCreated events (checkpoint-resumable). */
 let tokenScanCursor = loadCheckpoint();
 
+/**
+ * Seed the knownTokens map from the Envio indexer (one GraphQL query).
+ * Returns true if the seed succeeded — the caller then fast-forwards the
+ * scan checkpoint to the current chain height, skipping the historical scan
+ * entirely. See ENVIO_GRAPHQL_URL above for why this matters on Railway.
+ */
+async function seedKnownTokensFromIndexer(): Promise<boolean> {
+  if (!ENVIO_GRAPHQL_URL) return false;
+  try {
+    const res = await fetch(ENVIO_GRAPHQL_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        // NOTE: Envio's GraphQL API uses `limit` (not the GraphQL-relay
+        // `first`) for pagination — verified against the live endpoint.
+        query: `
+          query KeeperSeedTokens {
+            Token(limit: 1000, orderBy: createdAt, orderDirection: asc) {
+              id
+              curve
+            }
+          }`,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+      console.warn(`[vault] indexer seed HTTP ${res.status} — falling back to log scan`);
+      return false;
+    }
+    const json = (await res.json()) as {
+      data?: { Token?: Array<{ id: string; curve: string }> };
+      errors?: unknown[];
+    };
+    if (json.errors?.length || !json.data?.Token) {
+      console.warn("[vault] indexer seed query error — falling back to log scan");
+      return false;
+    }
+    let seeded = 0;
+    for (const t of json.data.Token) {
+      if (t.id && t.curve) {
+        knownTokens.set(t.id.toLowerCase(), t.curve as `0x${string}`);
+        seeded++;
+      }
+    }
+    console.log(`[vault] seeded ${seeded} known token(s) from Envio indexer`);
+    return seeded > 0;
+  } catch (err) {
+    console.warn(
+      `[vault] indexer seed failed (${(err as Error).message}) — falling back to log scan`
+    );
+    return false;
+  }
+}
+
 // ─── Alerting ────────────────────────────────────────────────────────────────
 
 async function sendTelegramAlert(text: string): Promise<void> {
@@ -443,6 +509,20 @@ async function syncKnownTokens(): Promise<void> {
   try {
     const latestBlock = await getLatestBlock();
     if (latestBlock < tokenScanCursor) return; // nothing new
+
+    // Cold-start fast path: seed from the indexer, then fast-forward the
+    // checkpoint past everything the indexer already covered. New tokens
+    // created AFTER the seed are still caught by the incremental log scan
+    // on subsequent polls.
+    if (tokenScanCursor <= START_BLOCK) {
+      const seeded = await seedKnownTokensFromIndexer();
+      if (seeded) {
+        tokenScanCursor = latestBlock + 1n;
+        saveCheckpoint(latestBlock);
+        return;
+      }
+    }
+
     const logs = await getLogsChunked(
       TOKEN_CREATED_EVENT,
       FACTORY_ADDR,
