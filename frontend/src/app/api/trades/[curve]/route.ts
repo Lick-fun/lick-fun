@@ -33,14 +33,22 @@ const SELL_EVENT = parseAbiItem(
 
 /* ── Constants ──────────────────────────────────────────────────────────── */
 
-/** Maximum total block lookback regardless of fromBlock param. */
-const MAX_LOOKBACK = 200_000n;
+/** Maximum total block lookback regardless of fromBlock param.
+ *  Kept modest: at Ankr's 1000-block getLogs cap, a 200k lookback = 200
+ *  sequential requests per route hit. The indexer is the primary source;
+ *  this route only supplements gaps. */
+const MAX_LOOKBACK = 50_000n;
 /** Fallback start block: Monad mainnet contract deploy block. */
 const MONAD_DEPLOY_BLOCK = 83_961_211n;
-/** Largest single getLogs window we try before bisecting (RPC audit 2026-08-29). */
-const MAX_LOG_CHUNK = 50_000n;
-/** Floor for adaptive bisection — below this, stop retrying and move on. */
-const MIN_LOG_CHUNK = 2_000n;
+/**
+ * Largest single getLogs window we try before bisecting (RPC audit 2026-08-29;
+ * re-tuned for Ankr 2026-08-29: Ankr caps eth_getLogs at exactly 1000 blocks
+ * on Monad mainnet — verified empirically, holds on PAYG too).
+ */
+const MAX_LOG_CHUNK = 1_000n;
+/** Floor for adaptive bisection — must be BELOW the RPC's range cap (1000),
+ * otherwise bisection gives up before reaching a valid window size. */
+const MIN_LOG_CHUNK = 100n;
 
 /**
  * Shared batched server RPC client (lib/server/rpcClient.ts).

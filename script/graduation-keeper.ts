@@ -179,16 +179,57 @@ const walletClient = createWalletClient({
 });
 
 /**
- * Maximum block span per getLogs call. Alchemy PAYG has no hard block-range
- * limit on Monad Mainnet, but we still chunk defensively to avoid oversized
- * responses / timeouts on very wide ranges (e.g. first boot from deploy block).
+ * Maximum block span per getLogs call.
+ *
+ * Ankr caps eth_getLogs ranges at exactly 1000 blocks on Monad mainnet
+ * (empirically verified 2026-08-29: span 1000 → OK, span 1001 → "Block range
+ * is too large" — this holds on the PAYG tier too, not just freemium).
+ * The old value (500_000) was sized for Alchemy PAYG, which has no range cap;
+ * after migrating to Ankr every poll failed with "Block range is too large".
  */
-const MAX_LOG_CHUNK = 500_000n;
+const MAX_LOG_CHUNK = 1_000n;
+/** Floor for adaptive bisection — below this, give up on the window. */
+const MIN_LOG_CHUNK = 100n;
 
 /**
- * Fetch logs for a given event across [fromBlock, toBlock], chunking the
- * range defensively so we never send a single unbounded request.
+ * Fetch logs for a given event across [fromBlock, toBlock].
+ *
+ * Walks the range in MAX_LOG_CHUNK windows; if the RPC rejects a window
+ * (range cap tightened, rate limit, etc.) it bisects that window and retries
+ * both halves down to MIN_LOG_CHUNK. Never trusts one big window — a single
+ * oversized getLogs call fails the whole query with no data.
  */
+async function fetchLogsInRange(
+  event: typeof CURVE_GRADUATE_EVENT | typeof TOKEN_CREATED_EVENT,
+  address: `0x${string}` | undefined,
+  fromBlock: bigint,
+  toBlock: bigint
+): Promise<Array<{ blockNumber: bigint; args: Record<string, unknown> }>> {
+  if (fromBlock > toBlock) return [];
+  try {
+    const logs = await publicClient.getLogs({
+      address,
+      event: event as typeof CURVE_GRADUATE_EVENT,
+      fromBlock,
+      toBlock,
+    });
+    return logs.map((log) => ({
+      blockNumber: log.blockNumber,
+      args: (log as unknown as { args: Record<string, unknown> }).args,
+    }));
+  } catch {
+    // RPC rejected the window → bisect and retry both halves
+    const span = toBlock - fromBlock;
+    if (span <= MIN_LOG_CHUNK) return [];
+    const mid = fromBlock + span / 2n;
+    const [left, right] = await Promise.all([
+      fetchLogsInRange(event, address, fromBlock, mid),
+      fetchLogsInRange(event, address, mid + 1n, toBlock),
+    ]);
+    return [...left, ...right];
+  }
+}
+
 async function getLogsChunked(
   event: typeof CURVE_GRADUATE_EVENT | typeof TOKEN_CREATED_EVENT,
   address: `0x${string}` | undefined,
@@ -199,18 +240,8 @@ async function getLogsChunked(
   let cursor = fromBlock;
   while (cursor <= toBlock) {
     const end = cursor + MAX_LOG_CHUNK > toBlock ? toBlock : cursor + MAX_LOG_CHUNK;
-    const logs = await publicClient.getLogs({
-      address,
-      event: event as typeof CURVE_GRADUATE_EVENT,
-      fromBlock: cursor,
-      toBlock: end,
-    });
-    for (const log of logs) {
-      all.push({
-        blockNumber: log.blockNumber,
-        args: (log as unknown as { args: Record<string, unknown> }).args,
-      });
-    }
+    const logs = await fetchLogsInRange(event, address, cursor, end);
+    all.push(...logs);
     cursor = end + 1n;
   }
   return all;
@@ -238,6 +269,43 @@ const vaultAttempted = new Set<string>(); // key = `${vault}-${token}`
 
 /** Last untracked amount (wei) we alerted on, per vault — avoids alert spam. */
 const lastUntrackedAlerted = new Map<string, bigint>(); // key = vault address
+
+// ─── Scan checkpoint (custody-audit F-7 pattern) ───────────────────────────
+// syncKnownTokens() used to rescan from START_BLOCK (deploy block, ~84M) on
+// every vault poll. With Ankr's 1000-block getLogs cap that's ~16k requests
+// per cycle. Instead we persist the last fully-scanned block to disk and
+// resume from it. The checkpoint is written ONLY after a fully successful
+// scan — a partial/failed scan leaves the old checkpoint intact so the next
+// run retries the same window.
+import { readFileSync, writeFileSync } from "fs";
+
+const CHECKPOINT_FILE = resolve(__dirname, ".keeper-checkpoint.json");
+
+function loadCheckpoint(): bigint {
+  try {
+    const raw = JSON.parse(readFileSync(CHECKPOINT_FILE, "utf8")) as {
+      lastScannedBlock?: string;
+    };
+    if (raw.lastScannedBlock) return BigInt(raw.lastScannedBlock);
+  } catch {
+    // No checkpoint (first boot) — fall back to START_BLOCK.
+  }
+  return START_BLOCK;
+}
+
+function saveCheckpoint(block: bigint): void {
+  try {
+    writeFileSync(
+      CHECKPOINT_FILE,
+      JSON.stringify({ lastScannedBlock: block.toString(), updatedAt: new Date().toISOString() }, null, 2)
+    );
+  } catch {
+    // Checkpoint persistence is best-effort — never block the scan loop.
+  }
+}
+
+/** Next block to scan for TokenCreated events (checkpoint-resumable). */
+let tokenScanCursor = loadCheckpoint();
 
 // ─── Alerting ────────────────────────────────────────────────────────────────
 
@@ -364,15 +432,21 @@ async function migrate(token: `0x${string}`): Promise<void> {
 /**
  * Scan TokenCreated events from Factory to build the knownTokens map.
  * Called once at startup and again on each graduation poll to catch new tokens.
+ *
+ * Checkpointed: resumes from the last fully-scanned block (persisted to
+ * .keeper-checkpoint.json) instead of rescanning from the deploy block every
+ * cycle — critical under Ankr's 1000-block getLogs cap, where a full-history
+ * rescan would be ~16k requests per 60s poll.
  */
 async function syncKnownTokens(): Promise<void> {
   if (!FACTORY_ADDR) return;
   try {
     const latestBlock = await getLatestBlock();
+    if (latestBlock < tokenScanCursor) return; // nothing new
     const logs = await getLogsChunked(
       TOKEN_CREATED_EVENT,
       FACTORY_ADDR,
-      START_BLOCK,
+      tokenScanCursor,
       latestBlock
     );
     for (const log of logs) {
@@ -381,7 +455,12 @@ async function syncKnownTokens(): Promise<void> {
       const curve = args.curve;
       if (token && curve) knownTokens.set(token, curve);
     }
-    console.log(`[vault] synced ${knownTokens.size} known token(s) via Alchemy`);
+    // Advance + persist the checkpoint ONLY after a fully successful scan.
+    tokenScanCursor = latestBlock + 1n;
+    saveCheckpoint(latestBlock);
+    console.log(
+      `[vault] synced ${knownTokens.size} known token(s) (scanned up to block ${latestBlock})`
+    );
   } catch (err) {
     console.error("[vault] syncKnownTokens error:", (err as Error).message);
   }

@@ -73,14 +73,38 @@ const VAULT_ABI = parseAbi([
   "event Deposited(address indexed token, address indexed sender, uint256 amount)",
 ]);
 
-const MAX_CHUNK = 500_000n;
+// Ankr caps eth_getLogs ranges at exactly 1000 blocks on Monad mainnet
+// (verified 2026-08-29: span 1000 → OK, 1001 → "Block range is too large",
+// holds on PAYG too). The old 500_000 was sized for Alchemy PAYG (no cap).
+const MAX_CHUNK = 1_000n;
+const MIN_CHUNK = 100n;
+
+/**
+ * Fetch logs across [fromBlock, toBlock] in MAX_CHUNK windows. If the RPC
+ * rejects a window, bisect it and retry both halves down to MIN_CHUNK.
+ */
+async function fetchLogsInRange(address, event, fromBlock, toBlock) {
+  if (fromBlock > toBlock) return [];
+  try {
+    return await client.getLogs({ address, event, fromBlock, toBlock });
+  } catch {
+    const span = toBlock - fromBlock;
+    if (span <= MIN_CHUNK) return [];
+    const mid = fromBlock + span / 2n;
+    const [left, right] = await Promise.all([
+      fetchLogsInRange(address, event, fromBlock, mid),
+      fetchLogsInRange(address, event, mid + 1n, toBlock),
+    ]);
+    return [...left, ...right];
+  }
+}
 
 async function getLogsChunked(address, event, fromBlock, toBlock) {
   const all = [];
   let cursor = fromBlock;
   while (cursor <= toBlock) {
     const end = cursor + MAX_CHUNK > toBlock ? toBlock : cursor + MAX_CHUNK;
-    const logs = await client.getLogs({ address, event, fromBlock: cursor, toBlock: end });
+    const logs = await fetchLogsInRange(address, event, cursor, end);
     all.push(...logs);
     cursor = end + 1n;
   }
