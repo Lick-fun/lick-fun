@@ -34,10 +34,15 @@ const SELL_EVENT = parseAbiItem(
 /* ── Constants ──────────────────────────────────────────────────────────── */
 
 /** Maximum total block lookback regardless of fromBlock param.
- *  Kept modest: at Ankr's 1000-block getLogs cap, a 200k lookback = 200
- *  sequential requests per route hit. The indexer is the primary source;
- *  this route only supplements gaps. */
-const MAX_LOOKBACK = 50_000n;
+ *  At Ankr's 1000-block getLogs cap, each 1k window = 2 requests (buy+sell).
+ *  5k blocks = 10 requests ≈ 9s worst case. The indexer is the primary
+ *  source; this route only supplements recent gaps. (Was 200k → 50k → 5k:
+ *  even 50k meant 100 sequential requests ≈ 35-90s per hit, which piled up
+ *  on Railway under concurrent crawlers and contributed to deploy churn.) */
+const MAX_LOOKBACK = 5_000n;
+/** Hard cap on explicit fromBlock ranges too — a caller passing the deploy
+ *  block would otherwise trigger a 16M-block scan (~16k requests). */
+const MAX_SCAN_SPAN = 5_000n;
 /** Fallback start block: Monad mainnet contract deploy block. */
 const MONAD_DEPLOY_BLOCK = 83_961_211n;
 /**
@@ -59,6 +64,21 @@ const MIN_LOG_CHUNK = 100n;
  * rate budget, independent of the browser key.
  */
 const publicClient = getServerRpcClient();
+
+/**
+ * In-flight dedup: concurrent requests for the same curve+range share one
+ * scan instead of each spawning 10+ sequential RPC requests. Also acts as a
+ * crude concurrency guard against crawler pile-ups.
+ */
+const inFlight = new Map<string, Promise<unknown>>();
+
+function dedup<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inFlight.get(key);
+  if (existing) return existing as Promise<T>;
+  const p = fn().finally(() => inFlight.delete(key));
+  inFlight.set(key, p);
+  return p;
+}
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */
 
@@ -162,17 +182,25 @@ export async function GET(
       ? BigInt(fromBlockParam)
       : MONAD_DEPLOY_BLOCK;
 
-    const fromBlockBig = fromBlockParam
+    // Cap the scan span regardless of what the caller asked for — a caller
+    // passing the deploy block would otherwise trigger a 16M-block scan.
+    let fromBlockBig = fromBlockParam
       ? requestedFrom                            // explicit startBlock → use as-is
-      : latestBlock > MAX_LOOKBACK                // no startBlock → recent-window fallback
+      : latestBlock > MAX_LOOKBACK               // no startBlock → recent-window fallback
         ? latestBlock - MAX_LOOKBACK
         : MONAD_DEPLOY_BLOCK;
+    if (latestBlock - fromBlockBig > MAX_SCAN_SPAN) {
+      fromBlockBig = latestBlock - MAX_SCAN_SPAN;
+    }
 
     const fromBlock = fromBlockBig;
     const curveAddr = curve.toLowerCase() as `0x${string}`;
 
-    // Fetch all buy/sell logs from Alchemy (chunked, no hard block-range limit)
-    const { buys, sells } = await getTradeLogs(curveAddr, fromBlock, latestBlock);
+    // Fetch all buy/sell logs (chunked + deduped across concurrent hits)
+    const { buys, sells } = await dedup(
+      `trades:${curveAddr}:${fromBlock}:${latestBlock}`,
+      () => getTradeLogs(curveAddr, fromBlock, latestBlock)
+    );
 
     // Collect unique block numbers to resolve timestamps
     const blockNumbers = new Set<bigint>();

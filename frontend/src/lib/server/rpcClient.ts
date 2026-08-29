@@ -4,12 +4,25 @@
  * Every Next.js API route / server helper that reads the chain should use
  * this client instead of creating its own `createPublicClient`. Benefits:
  *
- * 1. **HTTP batching** — viem coalesces up to 40 simultaneous JSON-RPC calls
- *    into a single HTTP round-trip (50ms flush window). A route handler that
- *    fires several reads leaves as ONE request instead of N.
- * 2. **One shared connection pool** — no per-route client churn.
- * 3. **Fail-fast retries** — 2 attempts, 500ms delay; callers' own error
+ * 1. **One shared connection pool** — no per-route client churn.
+ * 2. **Fail-fast retries** — 2 attempts, 500ms delay; callers' own error
  *    handling (or SWR retries client-side) covers recovery.
+ *
+ * ⚠️ **JSON-RPC batching is deliberately DISABLED here** (batch: false).
+ * Ankr has an undocumented quirk (empirically characterized 2026-08-30 with
+ * raw JSON-RPC probes): when MULTIPLE eth_getLogs calls travel in one
+ * JSON-RPC batch (single HTTP request), the SUM of their block spans must be
+ * ≤ 999 blocks — otherwise every getLogs after the first fails with "Block
+ * range is too large" (-32062), even though each individual request is well
+ * under the 1000-block cap. Verified: 2×499 OK, 2×500 fails; 3×333 OK,
+ * 3×334 fails; single (unbatched) 1000-block getLogs OK. Other methods
+ * (eth_call, eth_getBalance, eth_blockNumber) batch fine.
+ *
+ * The trades route fires BUY+SELL getLogs in parallel (Promise.all), which
+ * viem's batch transport coalesces into one HTTP request → guaranteed
+ * rejection → recursive bisection → 60s+ responses. With batching off, each
+ * getLogs leaves as its own request and the 1000-block cap applies per
+ * request as expected.
  *
  * RPC provider: Ankr Monad mainnet (migrated 2026-08-29). Ankr keys are
  * path-based (no Origin/Referer allowlist), so the same URL works from
@@ -40,7 +53,8 @@ export function getServerRpcClient(): PublicClient {
   _client = createPublicClient({
     chain: monadMainnet,
     transport: http(SERVER_RPC_URL, {
-      batch: { batchSize: 40, wait: 50 }, // coalesce up to 40 calls / 50ms
+      // batch: false — see the Ankr batched-getLogs quirk documented above.
+      batch: false,
       retryCount: 2,
       retryDelay: 500,
       timeout: 15_000,

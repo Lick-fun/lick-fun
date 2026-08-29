@@ -104,7 +104,10 @@ export async function GET(
 
         <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: "20px" }}>
-            <div style={{ fontSize: "76px", fontWeight: 800, color: "#FFFFFF" }}>
+            {/* display:flex is REQUIRED here: satori rejects any div with more
+                than one child node that lacks an explicit display flex/none.
+                The "${" JSX text + {symbol} expression = two children. */}
+            <div style={{ display: "flex", fontSize: "76px", fontWeight: 800, color: "#FFFFFF" }}>
               ${symbol}
             </div>
             <div style={{ fontSize: "36px", color: "#9CA3AF" }}>{name}</div>
@@ -113,7 +116,10 @@ export async function GET(
           <div style={{ display: "flex", gap: "48px", marginTop: "24px" }}>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <div style={{ fontSize: "22px", color: "#6B7280" }}>Price</div>
-              <div style={{ fontSize: "34px", color: "#38E07B", fontWeight: 700 }}>
+              {/* display:flex REQUIRED: {expr} MON compiles to TWO children
+                  (number + " MON" text) and satori rejects multi-child divs
+                  without an explicit display. */}
+              <div style={{ display: "flex", fontSize: "34px", color: "#38E07B", fontWeight: 700 }}>
                 {monPerToken.toFixed(8)} MON
               </div>
             </div>
