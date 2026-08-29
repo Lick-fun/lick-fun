@@ -16,6 +16,9 @@ build/
 # TypeScript build cache
 *.tsbuildinfo
 
+# Graduation keeper scan checkpoint (runtime state, machine-local)
+script/.keeper-checkpoint.json
+
 # Envio HyperIndex generated
 indexer/generated/
 indexer/.env/
