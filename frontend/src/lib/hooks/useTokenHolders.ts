@@ -2,71 +2,66 @@
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useReadContracts } from "wagmi";
-import { gql } from "graphql-request";
+import { useConfig } from "wagmi";
+import { getBlock, multicall } from "wagmi/actions";
 import { erc20Abi } from "viem";
 import { DEAD_ADDRESS, holderCandidates, isAddress } from "@/lib/activity/tokenActivity";
-import { getGraphQLClient } from "@/lib/graphql/client";
+import { LICK_MAINNET_TOKEN, readIndexedHolderCandidates } from "@/lib/activity/holderDiscovery";
 
-const CANDIDATE_LIMIT = 2_000;
-const BATCH = 250;
-const QUERY_HOLDER_CANDIDATES = gql`
-  query GetHolderCandidates($token: String!, $after: String!, $limit: Int!) {
-    HolderCandidate(where: { tokenAddress: { _eq: $token }, id: { _gt: $after } }, order_by: { id: asc }, limit: $limit) {
-      id
-      holderAddress
-    }
-  }
-`;
-
-type Candidate = { id: string; holderAddress: string };
+type Backfill = { throughBlock: number; addresses: string[] };
 
 export function useTokenHolders({ tokenId, enabled, chainId, knownAddresses, curveAddress, pairAddress, priceMon, monUsdPrice, mock }:
   { tokenId: string; enabled: boolean; chainId: number; knownAddresses: string[]; curveAddress?: string | null;
     pairAddress?: string | null; priceMon?: number; monUsdPrice?: number | null; mock: boolean }) {
   const token = tokenId.toLowerCase();
-  const candidates = useQuery({
-    queryKey: ["holder-transfer-candidates", token],
-    enabled: enabled && isAddress(token) && !mock,
-    queryFn: async ({ signal }) => {
-      const addresses: string[] = [];
-      let after = "";
-      const client = getGraphQLClient();
-      try {
-        while (addresses.length < CANDIDATE_LIMIT) {
-          const { HolderCandidate } = await client.request<{ HolderCandidate: Candidate[] }>({
-            document: QUERY_HOLDER_CANDIDATES, variables: { token, after, limit: BATCH }, signal,
-          });
-          addresses.push(...HolderCandidate.map(row => row.holderAddress));
-          if (HolderCandidate.length < BATCH) break;
-          after = HolderCandidate[HolderCandidate.length - 1].id;
-        }
-      } catch (error) {
-        // Existing deployments do not yet have the transfer entity. Keep the
-        // RPC-verified known holders available during an indexer backfill.
-        if (!(error instanceof Error) || !/field ['"]HolderCandidate['"] not found/i.test(error.message)) throw error;
-      }
-      return addresses;
+  const config = useConfig();
+  const canRead = enabled && isAddress(token) && !mock;
+  const backfill = useQuery({
+    queryKey: ["lick-mainnet-backfill"],
+    enabled: canRead && chainId === 143 && token === LICK_MAINNET_TOKEN,
+    queryFn: async ({ signal }): Promise<Backfill> => {
+      const response = await fetch("/api/lick-holder-candidates", { signal });
+      if (!response.ok) throw new Error("Couldn’t load the LICK transfer backfill");
+      return response.json();
     },
     staleTime: 60_000,
     refetchInterval: 60_000,
   });
+  const candidates = useQuery({
+    queryKey: ["holder-transfer-candidates", chainId, token],
+    enabled: canRead,
+    queryFn: ({ signal }) => readIndexedHolderCandidates(token, signal),
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+  });
   const addresses = useMemo(() => holderCandidates([
-    ...knownAddresses, ...(candidates.data ?? []), DEAD_ADDRESS, curveAddress, pairAddress,
-  ]), [knownAddresses, candidates.data, curveAddress, pairAddress]);
-  const contracts = useMemo(() => {
-    if (!isAddress(token)) return [];
-    return [
-      { address: token, abi: erc20Abi, functionName: "totalSupply" as const, chainId },
-      ...addresses.map(address => ({ address: token, abi: erc20Abi,
-        functionName: "balanceOf" as const, args: [address] as const, chainId })),
-    ];
-  }, [addresses, token, chainId]);
-  const balances = useReadContracts({ contracts, query: {
-    enabled: enabled && contracts.length > 0 && !mock,
+    ...knownAddresses, ...(candidates.data ?? []), ...(backfill.data?.addresses ?? []),
+    DEAD_ADDRESS, curveAddress, pairAddress,
+  ]), [knownAddresses, candidates.data, backfill.data, curveAddress, pairAddress]);
+  const balances = useQuery({
+    queryKey: ["verified-holder-balances", chainId, token, addresses],
+    enabled: canRead && !backfill.isLoading && !candidates.isLoading,
+    queryFn: async ({ signal }) => {
+      if (!isAddress(token)) throw new Error("Invalid token address");
+      const { number: blockNumber } = await getBlock(config, { chainId, blockTag: "finalized" });
+      const tokenContract = { address: token, abi: erc20Abi } as const;
+      const contracts = [
+        { ...tokenContract, functionName: "totalSupply" as const },
+        ...addresses.map(address => ({ ...tokenContract, functionName: "balanceOf" as const, args: [address] as const })),
+      ];
+      // Limit concurrent RPC calls for tokens with many historical recipients.
+      // All calls use the same block, so transfers during the scan cannot
+      // make the supply reconciliation falsely report a complete list.
+      const results = [];
+      for (let i = 0; i < contracts.length; i += 100) {
+        signal.throwIfAborted();
+        results.push(...await multicall(config, { chainId, blockNumber, contracts: contracts.slice(i, i + 100) }));
+      }
+      return results;
+    },
     staleTime: 30_000,
     refetchInterval: 45_000,
-  } });
+  });
   const result = useMemo(() => {
     const supply = balances.data?.[0]?.result;
     const holders = [];
@@ -89,7 +84,11 @@ export function useTokenHolders({ tokenId, enabled, chainId, knownAddresses, cur
     return { holders, failed, covered: typeof supply === "bigint" && supply === checkedSupply && failed === 0 };
   }, [addresses, balances.data, priceMon, monUsdPrice, curveAddress, pairAddress]);
 
-  return { ...result, isLoading: enabled && (candidates.isLoading || balances.isLoading),
+  return { ...result, isLoading: enabled && (backfill.isLoading || candidates.isLoading || balances.isLoading),
     isError: balances.isError || result.failed === addresses.length,
-    retry: () => { void candidates.refetch(); void balances.refetch(); } };
+    retry: () => {
+      if (chainId === 143 && token === LICK_MAINNET_TOKEN) void backfill.refetch();
+      void candidates.refetch();
+      void balances.refetch();
+    } };
 }

@@ -394,7 +394,9 @@ export default function TokenDetailPage() {
               <ErrorState message="Couldn’t load holder balances." onRetry={holderQuery.retry} />
             ) : (
               <div className="overflow-x-auto">
-                  {!holderQuery.covered && <p role="status" className="px-4 py-2 text-xs text-amber-300">
+                  {holderQuery.covered ? <p role="status" className="px-4 py-2 text-xs text-figma-muted">
+                    {holders.length} addresses with a balance. Verified against the full on-chain supply.
+                  </p> : <p role="status" className="px-4 py-2 text-xs text-amber-300">
                     Holder list may be incomplete. {MOCK_MODE ? "Live balances are unavailable in preview." : "Showing balances verified on-chain."}{" "}
                     {!MOCK_MODE && <button type="button" onClick={holderQuery.retry} className="underline">Refresh</button>}
                   </p>}
@@ -404,7 +406,8 @@ export default function TokenDetailPage() {
                   {holderPageCount > 1 && (
                     <div className="flex items-center gap-2 px-3 sm:px-4 py-2 border-b border-figma-surface/30">
                       <button
-                        onClick={() => setHolderPage((p) => Math.max(0, p - 1))}
+                        aria-label="Previous holders page"
+                        onClick={() => setHolderPage(holderPage - 1)}
                         disabled={holderPage === 0}
                         className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold text-figma-muted hover:text-figma-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                       >
@@ -414,7 +417,8 @@ export default function TokenDetailPage() {
                         {holderPage + 1} / {holderPageCount}
                       </span>
                       <button
-                        onClick={() => setHolderPage((p) => Math.min(holderPageCount - 1, p + 1))}
+                        aria-label="Next holders page"
+                        onClick={() => setHolderPage(holderPage + 1)}
                         disabled={holderPage >= holderPageCount - 1}
                         className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold text-figma-muted hover:text-figma-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                       >
@@ -476,6 +480,10 @@ export default function TokenDetailPage() {
                                   )}
                                 </div>
                               )}
+                              <a href={`${activeChain.blockExplorers.default.url}/address/${holder.address}`} target="_blank" rel="noopener noreferrer"
+                                aria-label={`View holder ${holder.address}`} className="text-[10px] font-mono text-figma-muted hover:underline">
+                                {formatAddress(holder.address)} ↗
+                              </a>
                             </td>
                             <td className="px-3 sm:px-4 py-2.5 text-right font-mono text-figma-white">
                               {holder.balanceFormatted >= 1_000_000
