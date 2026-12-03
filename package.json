@@ -12,6 +12,11 @@
     "start": "npm --prefix frontend run start",
     "install:all": "npm install --prefix frontend && npm install --prefix indexer"
   },
+  "pnpm": {
+    "overrides": {
+      "@rainbow-me/rainbowkit@2.2.11>cuer": "0.0.4"
+    }
+  },
   "devDependencies": {
     "concurrently": "^8.2.2",
     "typescript": "^6.0.3"
