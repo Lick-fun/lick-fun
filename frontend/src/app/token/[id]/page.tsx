@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
-  useToken, useTokenTradesMerged, useMarket, useTokenMeta,
+  MOCK_MODE, useToken, useMarket, useTokenMeta,
   useTokenPriceBars,
   formatTimeAgo, formatAddress,
 } from "@/lib/hooks/useData";
@@ -29,6 +29,9 @@ import { useFeeConfig } from "@/lib/hooks/useFeeConfig";
 import { FeeOverviewModal } from "@/components/token/FeeOverviewModal";
 import { CreatorBadge } from "@/components/ui/CreatorBadge";
 import { useTokenHolders } from "@/lib/hooks/useTokenHolders";
+import { useTokenTradeHistory } from "@/lib/hooks/useTokenTradeHistory";
+import { isAddress, transactionHash } from "@/lib/activity/tokenActivity";
+import { activeChain } from "@/lib/wagmi/config";
 
 export default function TokenDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -45,12 +48,6 @@ export default function TokenDetailPage() {
   }, []);
 
   const { data: token, isLoading: tokenLoading, error: tokenError, refetch: refetchToken } = useToken(tokenId);
-  // useTokenTradesMerged: indexer trades + RPC supplement (catches any missed events)
-  const {
-    data: trades = [],
-    isLoading: tradesLoading,
-    gapCount,
-  } = useTokenTradesMerged(tokenId, token?.curve, token?.startBlock);
   const { data: market } = useMarket(tokenId);
   const creatorAddress = token?.creator ?? "";
   const { data: reputation } = useReputation(creatorAddress);
@@ -59,43 +56,20 @@ export default function TokenDetailPage() {
   const { data: ipfsMeta } = useTokenIpfsMeta(tokenId);
   const { data: monUsdPrice } = useMonUsdPrice();
   const { config: feeConfig } = useFeeConfig(tokenId);
-  // DEX pair: checks GraduationRouter.tokenToPair — polls every 5s
-  const { pairAddress } = useTokenPair(tokenId as `0x${string}`);
+  const { pairAddress: onChainPair } = useTokenPair(tokenId as `0x${string}`);
+  const pairAddress = isAddress(token?.pairAddress) ? token.pairAddress : onChainPair;
 
-  // Extract unique trader addresses from the merged trade list
-  // (indexer + RPC gap-fill) so wallets missed by the indexer are still
-  // checked for current balances via the holders multicall.
-  const extraTraderAddresses = useMemo(() => {
-    const seen = new Set<string>();
-    for (const t of trades) seen.add(t.trader.toLowerCase());
-    // Also include the token creator (dev wallet) — they may hold tokens
-    // from a CurveLaunch mint or post-launch distribution, even if they
-    // never appeared as a trader in the indexer.
-    if (creatorAddress) seen.add(creatorAddress.toLowerCase());
-    return Array.from(seen);
-  }, [trades, creatorAddress]);
-
-  const { holders, isLoading: holdersLoading } = useTokenHolders(
-    tokenId,
-    token?.soldTokens,
-    token?.realMon,
-    monUsdPrice,
-    extraTraderAddresses,
-    pairAddress ?? null,
-    token?.curve ?? null
-  );
-
-  // Activity tab: "trades" | "holders"
   const [activityTab, setActivityTab] = useState<"trades" | "holders">("trades");
-  // Trades pagination
-  const TRADES_PER_PAGE = 10;
-  const [tradePage, setTradePage] = useState(0);
-  const tradePageCount = Math.max(1, Math.ceil(trades.length / TRADES_PER_PAGE));
-  const pagedTrades = trades.slice(tradePage * TRADES_PER_PAGE, (tradePage + 1) * TRADES_PER_PAGE);
-  // Holders pagination
+  const tradeHistory = useTokenTradeHistory(tokenId, !!token && activityTab === "trades");
+  const knownAddresses = useMemo(() => [...new Set([creatorAddress, ...chart.trades.map(trade => trade.trader)])],
+    [chart.trades, creatorAddress]);
+  const holderQuery = useTokenHolders({ tokenId, chainId: activeChain.id, enabled: !!token && activityTab === "holders",
+    knownAddresses, curveAddress: token?.curve, pairAddress, priceMon: token?.price.monPerToken, monUsdPrice, mock: MOCK_MODE });
+  const { holders } = holderQuery;
   const HOLDERS_PER_PAGE = 10;
-  const [holderPage, setHolderPage] = useState(0);
+  const [requestedHolderPage, setHolderPage] = useState(0);
   const holderPageCount = Math.max(1, Math.ceil(holders.length / HOLDERS_PER_PAGE));
+  const holderPage = Math.min(requestedHolderPage, holderPageCount - 1);
   const pagedHolders = holders.slice(holderPage * HOLDERS_PER_PAGE, (holderPage + 1) * HOLDERS_PER_PAGE);
 
   // Price flash effect
@@ -132,7 +106,7 @@ export default function TokenDetailPage() {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  if (tokenLoading || tradesLoading) {
+  if (tokenLoading) {
     return <div className="max-w-7xl mx-auto px-4 lg:pl-sidebar lg:pr-4"><LoadingSpinner label="Loading token..." /></div>;
   }
   if (tokenError) {
@@ -309,14 +283,6 @@ export default function TokenDetailPage() {
                 ].join(" ")}
               >
                 Trades
-                {gapCount > 0 && (
-                  <span
-                    title={`${gapCount} trade${gapCount === 1 ? "" : "s"} recovered from chain (indexer gap)`}
-                    className="px-1.5 py-0.5 rounded-full bg-yellow-500/20 text-yellow-400 text-[9px] font-bold"
-                  >
-                    +{gapCount}
-                  </span>
-                )}
               </button>
               <button
                 onClick={() => setActivityTab("holders")}
@@ -337,33 +303,25 @@ export default function TokenDetailPage() {
             </div>
 
             {activityTab === "trades" ? (
-              /* ── TRADES ── */
-              trades.length === 0 ? (
-                <p className="text-xs text-figma-muted py-8 text-center">No trades yet — be the first!</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  {/* Pagination row — sits above the table header */}
-                  {tradePageCount > 1 && (
-                    <div className="flex items-center gap-2 px-3 sm:px-4 py-2 border-b border-figma-surface/30">
-                      <button
-                        onClick={() => setTradePage((p) => Math.max(0, p - 1))}
-                        disabled={tradePage === 0}
-                        className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold text-figma-muted hover:text-figma-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                      >
-                        ← Prev
-                      </button>
-                      <span className="text-[10px] text-figma-muted font-mono">
-                        {tradePage + 1} / {tradePageCount}
-                      </span>
-                      <button
-                        onClick={() => setTradePage((p) => Math.min(tradePageCount - 1, p + 1))}
-                        disabled={tradePage >= tradePageCount - 1}
-                        className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold text-figma-muted hover:text-figma-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                      >
-                        Next →
-                      </button>
-                    </div>
-                  )}
+              <div className="overflow-x-auto">
+                {(tradeHistory.page > 1 || tradeHistory.hasNext) && (
+                  <div className="flex items-center gap-2 px-3 sm:px-4 py-2 border-b border-figma-surface/30">
+                    <button type="button" onClick={tradeHistory.previous} disabled={tradeHistory.page === 1}
+                      className="px-2 py-1 rounded text-xs text-figma-muted disabled:opacity-30">← Prev</button>
+                    <span className="text-xs text-figma-muted font-mono">Page {tradeHistory.page}</span>
+                    <button type="button" onClick={tradeHistory.next} disabled={!tradeHistory.hasNext}
+                      className="px-2 py-1 rounded text-xs text-figma-muted disabled:opacity-30">Next →</button>
+                  </div>
+                )}
+                {token.graduated && <p className="px-4 py-2 text-xs text-figma-muted">This history does not include post-graduation DEX swaps.</p>}
+                {tradeHistory.isLoading ? <LoadingSpinner label="Loading trades…" /> : !tradeHistory.data && tradeHistory.isError ? (
+                  <ErrorState message="Couldn’t load trade history." onRetry={() => void tradeHistory.refetch()} />
+                ) : !tradeHistory.data?.rows.length ? (
+                  <p className="text-xs text-figma-muted py-8 text-center">No indexed trades on this page.</p>
+                ) : <>
+                  {tradeHistory.isRefetchError && <p role="status" className="px-4 py-2 text-xs text-amber-300">
+                    Showing last loaded trades. <button type="button" className="underline" onClick={() => void tradeHistory.refetch()}>Retry refresh</button>
+                  </p>}
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="text-figma-muted border-b border-figma-surface/50">
@@ -373,10 +331,12 @@ export default function TokenDetailPage() {
                         <th className="text-right px-3 sm:px-4 py-2 font-medium hidden sm:table-cell">USD</th>
                         <th className="text-right px-3 sm:px-4 py-2 font-medium">{displaySymbol}</th>
                         <th className="text-right px-3 sm:px-4 py-2 font-medium">Time</th>
+                        <th className="text-right px-3 sm:px-4 py-2 font-medium">Tx</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {pagedTrades.map((trade) => {
+                      {tradeHistory.data.rows.map((trade) => {
+                        const hash = transactionHash(trade.id);
                         const isDev = !!creatorAddress && trade.trader.toLowerCase() === creatorAddress.toLowerCase();
                         const monAmt = Number(trade.isBuy ? trade.amountIn : trade.amountOut) / 1e18;
                         const usdAmt = monUsdPrice != null ? monAmt * monUsdPrice : null;
@@ -417,23 +377,29 @@ export default function TokenDetailPage() {
                             <td className="px-3 sm:px-4 py-2.5 text-right text-figma-muted">
                               {formatTimeAgo(trade.blockTimestamp)}
                             </td>
+                            <td className="px-3 sm:px-4 py-2.5 text-right">
+                              {hash ? <a href={`${activeChain.blockExplorers.default.url}/tx/${hash}`} target="_blank" rel="noopener noreferrer"
+                                aria-label={`View transaction ${hash}`} className="text-figma-purple-soft hover:underline">View ↗</a> : "—"}
+                            </td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
-                </div>
-              )
+                </>}
+              </div>
+            ) : holderQuery.isLoading && !holders.length ? (
+              <LoadingSpinner label="Loading holder balances…" />
+            ) : holderQuery.isError && !holders.length ? (
+              <ErrorState message="Couldn’t load holder balances." onRetry={holderQuery.retry} />
             ) : (
-              /* ── HOLDERS ── */
-              holdersLoading ? (
-                <div className="py-8 flex justify-center">
-                  <div className="w-5 h-5 border-2 border-figma-green/30 border-t-figma-green rounded-full animate-spin" />
-                </div>
-              ) : holders.length === 0 ? (
-                <p className="text-xs text-figma-muted py-8 text-center">No holders found.</p>
-              ) : (
-                <div className="overflow-x-auto">
+              <div className="overflow-x-auto">
+                  {!holderQuery.covered && <p role="status" className="px-4 py-2 text-xs text-amber-300">
+                    Holder list may be incomplete. {MOCK_MODE ? "Live balances are unavailable in preview." : "Showing balances verified on-chain."}{" "}
+                    {!MOCK_MODE && <button type="button" onClick={holderQuery.retry} className="underline">Refresh</button>}
+                  </p>}
+                  {!holders.length && <p className="text-xs text-figma-muted py-8 text-center">No holder balances verified.</p>}
+                  {holders.length > 0 && <>
                   {/* Pagination row — sits above the table header */}
                   {holderPageCount > 1 && (
                     <div className="flex items-center gap-2 px-3 sm:px-4 py-2 border-b border-figma-surface/30">
@@ -527,14 +493,14 @@ export default function TokenDetailPage() {
                               <span
                                 className={cn(
                                   "font-semibold",
-                                  holder.pctOfSupply >= 10
+                                  (holder.pctOfSupply ?? 0) >= 10
                                     ? "text-red-400"
-                                    : holder.pctOfSupply >= 5
+                                    : (holder.pctOfSupply ?? 0) >= 5
                                       ? "text-yellow-400"
                                       : "text-figma-muted"
                                 )}
                               >
-                                {holder.pctOfSupply.toFixed(2)}%
+                                {holder.pctOfSupply == null ? "—" : `${holder.pctOfSupply.toFixed(2)}%`}
                               </span>
                             </td>
                           </tr>
@@ -542,8 +508,8 @@ export default function TokenDetailPage() {
                       })}
                     </tbody>
                   </table>
-                </div>
-              )
+                </>}
+              </div>
             )}
           </div>
         </div>

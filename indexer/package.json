@@ -10,7 +10,7 @@
     "start": "envio start",
     "dev": "envio dev",
     "codegen": "envio codegen",
-    "test": "node --loader ts-node/esm src/__tests__/handlers.test.ts"
+    "test": "node --loader ts-node/esm --test src/__tests__/*.test.ts"
   },
   "dependencies": {
     "envio": "3.2.1"

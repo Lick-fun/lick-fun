@@ -25,6 +25,14 @@ type Token {
   creatorSellCount: Int!      # number of times creator sold their own token
 }
 
+# One entry per address that has received a token, including transfer-only holders.
+# Current balances come from the chain; this entity is only for discovery.
+type HolderCandidate {
+  id: ID!                    # "${tokenAddress}-${holderAddress}"
+  tokenAddress: String! @index
+  holderAddress: String!
+}
+
 # One entry per unique (token, buyer) pair.
 # Keyed by "${tokenAddress}-${traderAddress}".
 # Used to count unique buyers per token without using in-memory Sets.

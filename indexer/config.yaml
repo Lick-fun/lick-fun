@@ -20,6 +20,11 @@ contracts:
     events:
       - event: "TokenCreated(address indexed token, address indexed curve, address indexed creator)"
 
+  - name: LickToken
+    abi_file_path: "./abis/LickToken.json"
+    events:
+      - event: Transfer
+
   - name: BondingCurve
     abi_file_path: "./abis/BondingCurve.json"
     events:
@@ -70,6 +75,7 @@ chains:
     contracts:
       - name: Factory
         address: "0x9845c5625d9f9C48e17956940485aAAAD168aA10"
+      - name: LickToken
       - name: BondingCurve
       - name: FeeRouter
         address: "0x5BBe528936E627d33DE36f10d9DB946089b9E903"

@@ -18,6 +18,7 @@ export interface TokenEntity {
   realMon: bigint;
   soldTokens: bigint;
   graduated: boolean;
+  pairAddress?: string | null;
   createdAt: bigint;
   graduatedAt?: bigint | null;
   buyCount: number;
@@ -141,6 +142,7 @@ const TOKEN_FRAGMENT = gql`
     realMon
     soldTokens
     graduated
+    pairAddress
     createdAt
     graduatedAt
     buyCount
@@ -194,17 +196,20 @@ export const QUERY_TOKEN = gql`
   ${TOKEN_FRAGMENT}
 `;
 
+/** Keyset pages don't shift when new trades are indexed between requests. */
 export const QUERY_TRADES_BY_TOKEN = gql`
-  query GetTradesByToken($tokenId: String!, $limit: Int!) {
-    Trade(
-      where: { token_id: { _eq: $tokenId } }
-      order_by: { blockTimestamp: desc }
-      limit: $limit
-    ) {
-      ...TradeFields
+  query GetTradesByToken($where: Trade_bool_exp!, $limit: Int!) {
+    Trade(where: $where, limit: $limit,
+      order_by: [{ blockTimestamp: desc }, { blockNumber: desc }, { id: desc }]) {
+      id
+      trader
+      isBuy
+      amountIn
+      amountOut
+      blockNumber
+      blockTimestamp
     }
   }
-  ${TRADE_FRAGMENT}
 `;
 
 export const QUERY_PROFILE = gql`
@@ -336,23 +341,6 @@ export const QUERY_CHART_TRADES = gql`
       amountOut
       blockNumber
       blockTimestamp
-    }
-  }
-`;
-
-/**
- * Fetches all trader addresses for a token (deduplicated on the client).
- * Uses a high limit to capture every wallet that has ever traded.
- * Balance is determined on-chain via balanceOf multicall.
- */
-export const QUERY_TRADERS_BY_TOKEN = gql`
-  query GetTradersByToken($tokenId: String!, $limit: Int!) {
-    Trade(
-      where: { token_id: { _eq: $tokenId } }
-      order_by: { blockTimestamp: desc }
-      limit: $limit
-    ) {
-      trader
     }
   }
 `;

@@ -55,7 +55,7 @@ const monadChain = defineChain({
 // Default is 10143 (testnet) so existing dev setups are unaffected.
 
 const chainId = Number(process.env.NEXT_PUBLIC_CHAIN_ID ?? 10143);
-const activeChain = chainId === 143 ? monadChain : monadTestnetChain;
+export const activeChain = chainId === 143 ? monadChain : monadTestnetChain;
 
 // ─── WalletConnect ────────────────────────────────────────────────────────────
 
@@ -88,7 +88,9 @@ const testnetFallbackRpc = "https://testnet-rpc.monad.xyz";
 // Mainnet: Ankr (migrated 2026-08-29). Fallback to the public endpoint only
 // if the primary fails — the public endpoint rate-limits hard under load.
 const mainnetPrimaryRpc = process.env.NEXT_PUBLIC_MONAD_RPC || "https://rpc.monad.xyz";
-const mainnetFallbackRpc = "https://rpc.monad.xyz";
+const mainnetRpcUrls = [...new Set([
+  mainnetPrimaryRpc, "https://rpc.monad.xyz", "https://rpc-mainnet.monadinfra.com",
+])];
 
 export const wagmiConfig = getDefaultConfig({
   appName: "Lickfun.xyz",
@@ -104,13 +106,14 @@ export const wagmiConfig = getDefaultConfig({
             http(testnetFallbackRpc, transportBatchConfig),
           ])
         : http(testnetPrimaryRpc, transportBatchConfig),
-    [monadChain.id]:
-      mainnetPrimaryRpc !== mainnetFallbackRpc
-        ? fallback([
-            http(mainnetPrimaryRpc, transportBatchConfig),
-            http(mainnetFallbackRpc, transportBatchConfig),
-          ])
-        : http(mainnetPrimaryRpc, transportBatchConfig),
+    [monadChain.id]: fallback(mainnetRpcUrls.map((url, index) => http(url, {
+      ...transportBatchConfig,
+      // Public fallbacks are more reliable with single RPC calls (Multicall3
+      // still combines balances in one eth_call). Fail over without long waits.
+      batch: index === 0 && url !== "https://rpc.monad.xyz" ? transportBatchConfig.batch : false,
+      retryCount: 0,
+      timeout: 4_000,
+    })), { retryCount: 0 }),
   },
 });
 

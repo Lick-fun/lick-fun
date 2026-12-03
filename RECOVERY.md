@@ -24,6 +24,8 @@ curl --fail-with-body -sS "$GRAPHQL_URL" \
 
 Check for real `data` and no `errors`; use the dashboard to verify the indexed block approaches the current Monad head, and check browser access/CORS from the production site too.
 
+For the token Holders rollout, also query `HolderCandidate(where: { tokenAddress: { _eq: "0x0236787a1baaeed46a123fa264a2355eed11d151" } }, limit: 5) { holderAddress }` and check that it returns addresses. The new transfer index needs a backfill from the original start block. Compare LICK’s latest indexed `Trade` against the existing deployment before switching endpoints. If the URL changed, update Railway’s `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` and rebuild. The frontend can use the old schema during this rollout: it reads on-chain balances for known addresses and labels the list incomplete whenever the verified balances do not account for the total supply. The Trades tab covers indexed bonding-curve trades, not post-graduation DEX swaps.
+
 ## 2. Restore Railway's frontend and public route
 
 In [Railway](https://railway.com/dashboard), check workspace billing, the production frontend service's deployment history and logs, its GitHub source, and **Settings → Networking**. Reuse the existing service and its Variables if possible. If rebuilding the service, use the shared pnpm workspace at the repository root, Node 22, and pnpm 10. The following commands were used for local build verification (the production start script listens on port 3010):

@@ -28,7 +28,17 @@ import {
 // Register BondingCurve contracts dynamically when Factory emits TokenCreated
 indexer.contractRegister({ contract: "Factory", event: "TokenCreated" }, async ({ event, context }) => {
   context.chain.BondingCurve.add(event.params.curve);
+  context.chain.LickToken.add(event.params.token);
   context.log.info(`Registered BondingCurve at ${event.params.curve.toLowerCase()}`);
+});
+
+// Discover recipients that never traded. No Token entity dependency: mint and
+// initial supply transfer can occur before TokenCreated in the same transaction.
+indexer.onEvent({ contract: "LickToken", event: "Transfer" }, async ({ event, context }) => {
+  const tokenAddress = event.srcAddress.toLowerCase();
+  const holderAddress = event.params.to.toLowerCase();
+  if (event.params.value === 0n || /^0x0{40}$/.test(holderAddress)) return;
+  context.HolderCandidate.set({ id: `${tokenAddress}-${holderAddress}`, tokenAddress, holderAddress });
 });
 
 /* ════════════════════════════ FACTORY: TokenCreated ════════════════════════════════ */
