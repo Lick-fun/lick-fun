@@ -11,7 +11,7 @@
 
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import type { Token, Trade, Profile } from "../../generated";
+import type { Token, Trade, Profile } from "envio";
 import {
   VIRTUAL_MON,
   VIRTUAL_TOKENS,
@@ -21,7 +21,7 @@ import {
   TARGET_TOKEN_AMOUNT,
   getPenaltyBps,
   deriveRealMon,
-} from "../utils";
+} from "../utils.js";
 
 /* ══════════════════════════ CONSTANTS SANITY ═══════════════════════════ */
 
@@ -200,6 +200,7 @@ describe("Handler logic — mock integration", () => {
       graduated: false,
       createdAt: blockTimestamp,
       graduatedAt: undefined,
+      pairAddress: undefined,
       buyCount: 0,
       sellCount: 0,
       totalBuyVolume: 0n,

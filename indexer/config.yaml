@@ -32,7 +32,8 @@ contracts:
     abi_file_path: "./abis/FeeRouter.json"
     events:
       - event: "FeeRouted(address indexed token, uint256 totalAmount, uint256 creatorShare, uint256 lpShare, uint256 buybackShare, uint256 giftShare)"
-      - event: "FeeConfigSet(address indexed token)"
+      # Resolve the full event signature, including the config tuple, from the ABI.
+      - event: FeeConfigSet
 
   - name: PredictionMarket
     abi_file_path: "./abis/PredictionMarket.json"

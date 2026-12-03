@@ -20,7 +20,8 @@
     "emitDecoratorMetadata": false,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", ".envio"],
+  "ts-node": { "files": true },
+  "include": ["src", "envio-env.d.ts"],
   "exclude": [
     "node_modules",
     "dist"

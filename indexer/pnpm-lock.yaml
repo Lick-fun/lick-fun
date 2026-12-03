@@ -9,7 +9,7 @@ importers:
   .:
     dependencies:
       envio:
-        specifier: ^3.2.1
+        specifier: 3.2.1
         version: 3.2.1(react-dom@19.2.7(react@19.2.5))(typescript@5.9.3)
     devDependencies:
       '@types/node':

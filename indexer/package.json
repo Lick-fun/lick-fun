@@ -5,15 +5,15 @@
   "description": "Envio HyperIndex indexer for Lickfun.xyz — indexes bonding curve events on Monad",
   "license": "UNLICENSED",
   "scripts": {
-    "build": "tsc --noEmit",
-    "generate": "envio generate",
+    "build": "envio codegen && tsc --noEmit",
+    "generate": "envio codegen",
     "start": "envio start",
     "dev": "envio dev",
     "codegen": "envio codegen",
     "test": "node --loader ts-node/esm src/__tests__/handlers.test.ts"
   },
   "dependencies": {
-    "envio": "^3.2.1"
+    "envio": "3.2.1"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

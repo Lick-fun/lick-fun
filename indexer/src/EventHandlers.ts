@@ -26,7 +26,7 @@ import {
 /* ════════════════════════════ CONTRACT REGISTRATION ═══════════════════════════════ */
 
 // Register BondingCurve contracts dynamically when Factory emits TokenCreated
-indexer.contractRegister({ contract: "Factory", event: "TokenCreated" }, ({ event, context }) => {
+indexer.contractRegister({ contract: "Factory", event: "TokenCreated" }, async ({ event, context }) => {
   context.chain.BondingCurve.add(event.params.curve);
   context.log.info(`Registered BondingCurve at ${event.params.curve.toLowerCase()}`);
 });
@@ -69,6 +69,7 @@ indexer.onEvent({ contract: "Factory", event: "TokenCreated" }, async ({ event, 
     graduated: false,
     createdAt: blockTimestamp,
     graduatedAt: undefined,
+    pairAddress: undefined,
     buyCount: 0,
     sellCount: 0,
     totalBuyVolume: 0n,

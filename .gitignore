@@ -21,6 +21,8 @@ script/.keeper-checkpoint.json
 
 # Envio HyperIndex generated
 indexer/generated/
+indexer/.envio/
+indexer/envio-env.d.ts
 indexer/.env/
 .envio-cloud/
 
