@@ -15,6 +15,8 @@
 
 ## Verification
 
+For Railway’s workspace build, run `pnpm --filter lick-fun-frontend... install --frozen-lockfile` from the repository root before `pnpm --filter lick-fun-frontend build`. The RainbowKit → Cuer override lives in root `package.json` because pnpm 9.15.9 does not read that setting from `pnpm-workspace.yaml`. Include the root `package.json`, `pnpm-lock.yaml`, and `pnpm-workspace.yaml` in the frontend service’s watch paths so workspace fixes trigger a deploy.
+
 Run pure-data regression tests with Node.js 22.18+:
 
 ```sh
