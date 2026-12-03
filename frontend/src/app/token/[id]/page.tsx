@@ -55,7 +55,7 @@ export default function TokenDetailPage() {
   const creatorAddress = token?.creator ?? "";
   const { data: reputation } = useReputation(creatorAddress);
   const { name: tokenName, symbol: tokenSymbol } = useTokenMeta(tokenId, token?.name ?? "", token?.symbol ?? "");
-  const { bars, stats, trades: chartTrades, resolution, setResolution, isLoading: barsLoading } = useTokenPriceBars(tokenId);
+  const chart = useTokenPriceBars(tokenId);
   const { data: ipfsMeta } = useTokenIpfsMeta(tokenId);
   const { data: monUsdPrice } = useMonUsdPrice();
   const { config: feeConfig } = useFeeConfig(tokenId);
@@ -285,15 +285,12 @@ export default function TokenDetailPage() {
           <div className="rounded-2xl border border-figma-purple/15 bg-figma-card shadow-[0_20px_60px_-35px_rgba(139,61,255,0.45)] p-0 overflow-hidden">
             <div className="p-4 pt-3">
               <PriceChart
-                bars={bars}
-                resolution={resolution}
-                setResolution={setResolution}
-                isLoading={barsLoading}
+                key={tokenId}
+                {...chart}
+                onRetry={() => void chart.refetch()}
                 tokenSymbol={displaySymbol}
-                tokenName={displayName}
                 monUsdPrice={monUsdPrice ?? undefined}
-                stats={stats}
-                trades={chartTrades}
+                graduated={token.graduated || !!pairAddress}
               />
             </div>
           </div>

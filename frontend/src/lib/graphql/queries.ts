@@ -320,21 +320,24 @@ export const QUERY_TRADES_24H_BATCH = gql`
   ${TRADE_FRAGMENT}
 `;
 
-/**
- * Fetches all trades for a token in chronological order for building OHLC
- * price bars client-side. Ordered ASC so bars can be built by iterating once.
- */
+/** Most recent trades first, with a stable database tie-breaker. The chart
+ * restores actual block/log order before deriving the first and last OHLC prices. */
 export const QUERY_CHART_TRADES = gql`
   query GetChartTrades($tokenId: String!, $limit: Int!) {
     Trade(
       where: { token_id: { _eq: $tokenId } }
-      order_by: { blockTimestamp: asc }
+      order_by: [{ blockTimestamp: desc }, { blockNumber: desc }, { id: desc }]
       limit: $limit
     ) {
-      ...TradeFields
+      id
+      trader
+      isBuy
+      amountIn
+      amountOut
+      blockNumber
+      blockTimestamp
     }
   }
-  ${TRADE_FRAGMENT}
 `;
 
 /**

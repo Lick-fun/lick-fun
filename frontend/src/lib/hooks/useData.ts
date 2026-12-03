@@ -19,6 +19,7 @@ import {
   PredictionMarketABI,
   PREDICTION_MARKET_ADDRESS,
 } from "@/lib/wagmi/contracts";
+import { buildBars, CHART_TRADE_LIMIT, prepareTrades, type ChartResolution, type ChartTrade } from "@/lib/chart/tradeChart";
 import { getGraphQLClient } from "@/lib/graphql/client";
 import {
   QUERY_ALL_TOKENS,
@@ -1029,194 +1030,27 @@ export function formatAddress(address: string): string {
 /* OHLC Price Bar types & hook (powers the TradingView Lightweight Charts chart)    */
 /* ──────────────────────────────────────────────────────────────────────────────── */
 
-export type ChartResolution = "30S" | "1" | "5" | "15" | "60" | "240" | "1D" | "1W" | "1M";
+const NO_CHART_TRADES: ChartTrade[] = [];
 
-/** Resolution label → seconds per candle */
-const RESOLUTION_SECONDS: Record<ChartResolution, number> = {
-  "30S": 30,
-  "1": 60,
-  "5": 300,
-  "15": 900,
-  "60": 3_600,
-  "240": 14_400,
-  "1D": 86_400,
-  "1W": 604_800,
-  "1M": 2_592_000,
-};
-
-
-export interface OHLCBar {
-  /** Unix timestamp (seconds) — start of the candle bucket */
-  time: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  /** Total MON volume for the candle (buy + sell) */
-  volume: number;
-  /** MON volume from buy trades only */
-  buyVolume: number;
-  /** MON volume from sell trades only */
-  sellVolume: number;
-}
-
-/** Aggregate trading stats for the chart's stats grid (nad.fun style) */
-export interface ChartStats {
-  /** Total number of trades */
-  txns: number;
-  /** Number of buy trades */
-  buys: number;
-  /** Number of sell trades */
-  sells: number;
-  /** Total MON volume (buy + sell) */
-  volume: number;
-  /** MON volume from buys */
-  buyVol: number;
-  /** MON volume from sells */
-  sellVol: number;
-  /** Unique wallets that traded */
-  makers: number;
-  /** Unique wallets that bought */
-  buyers: number;
-  /** Unique wallets that sold */
-  sellers: number;
-}
-
-function computeChartStats(trades: TradeEntity[]): ChartStats {
-  const makers = new Set<string>();
-  const buyers = new Set<string>();
-  const sellers = new Set<string>();
-  let txns = 0, buys = 0, sells = 0, buyVol = 0, sellVol = 0;
-  for (const t of trades) {
-    const addr = t.trader.toLowerCase();
-    const vol = t.isBuy
-      ? Number(t.amountIn) / 1e18
-      : Number(t.amountOut) / 1e18;
-    txns++;
-    makers.add(addr);
-    if (t.isBuy) {
-      buys++;
-      buyVol += vol;
-      buyers.add(addr);
-    } else {
-      sells++;
-      sellVol += vol;
-      sellers.add(addr);
-    }
-  }
-  return {
-    txns, buys, sells,
-    volume: buyVol + sellVol,
-    buyVol, sellVol,
-    makers: makers.size,
-    buyers: buyers.size,
-    sellers: sellers.size,
-  };
-}
-
-
-/**
- * Derives the effective traded price in MON per token from a single trade.
- * Buy:  amountIn (MON wei) / amountOut (token wei)
- * Sell: amountOut (MON wei) / amountIn (token wei)
- */
-function tradePrice(trade: TradeEntity): number {
-  if (trade.isBuy) {
-    if (trade.amountOut === 0n) return 0;
-    return Number(trade.amountIn) / Number(trade.amountOut);
-  }
-  if (trade.amountIn === 0n) return 0;
-  return Number(trade.amountOut) / Number(trade.amountIn);
-}
-
-/**
- * Aggregates an array of trades (sorted ASC by blockTimestamp) into OHLC candles.
- * Each candle covers exactly `bucketSecs` seconds. Only buckets that actually
- * contain a trade produce a candle — empty periods are NOT forward-filled,
- * since fabricating flat candles for illiquid tokens misrepresents trading
- * activity (looks like constant ticking when nothing happened).
- *
- * The chart component is responsible for spacing real candles evenly on
- * screen (index-based x-axis) so gaps between infrequent trades don't appear
- * as either "dead space" or a "picket fence" of fake candles.
- */
-function buildOHLCBars(trades: TradeEntity[], bucketSecs: number): OHLCBar[] {
-  if (trades.length === 0) return [];
-
-  const bars = new Map<number, OHLCBar>();
-
-  for (const trade of trades) {
-    const price = tradePrice(trade);
-    if (price === 0) continue;
-
-    const ts = Number(trade.blockTimestamp);
-    const bucketTime = Math.floor(ts / bucketSecs) * bucketSecs;
-
-    const vol = trade.isBuy
-      ? Number(trade.amountIn) / 1e18   // MON in
-      : Number(trade.amountOut) / 1e18; // MON out
-    const buyVol = trade.isBuy ? vol : 0;
-    const sellVol = trade.isBuy ? 0 : vol;
-
-    const existing = bars.get(bucketTime);
-    if (!existing) {
-      bars.set(bucketTime, {
-        time: bucketTime,
-        open: price,
-        high: price,
-        low: price,
-        close: price,
-        volume: vol,
-        buyVolume: buyVol,
-        sellVolume: sellVol,
-      });
-    } else {
-      existing.high = Math.max(existing.high, price);
-      existing.low = Math.min(existing.low, price);
-      existing.close = price;
-      existing.volume += vol;
-      existing.buyVolume += buyVol;
-      existing.sellVolume += sellVol;
-    }
-  }
-
-  return Array.from(bars.values()).sort((a, b) => a.time - b.time);
-}
-
-
-
-/**
- * Fetches trades for a token (up to 1000, ASC) and aggregates them into OHLC
- * candles for the selected resolution. Polls every 10s to keep the latest candle
- * live on the token detail page chart.
- *
- * Returns `bars`, the current `resolution`, and a `setResolution` setter so the
- * chart resolution tabs can switch the candle size without re-mounting.
- */
 export function useTokenPriceBars(tokenId: string) {
   const [resolution, setResolution] = useState<ChartResolution>("5");
-
-  const { data: trades = [], isLoading } = useQuery({
+  const { data, isLoading, isError, isRefetchError, refetch } = useQuery({
     queryKey: ["chart-trades", tokenId.toLowerCase()],
     enabled: !!tokenId,
-    queryFn: async () => {
-      const client = getGraphQLClient();
-      const res = await client.request<{ Trade: unknown[] }>(
-        QUERY_CHART_TRADES,
-        { tokenId: tokenId.toLowerCase(), limit: 1000 }
-      );
-      return ((res.Trade as unknown[]) ?? []).map((r) => toBigIntTrade(r));
+    queryFn: async ({ signal }) => {
+      if (MOCK_MODE) return { trades: prepareTrades(getMockTradesForToken(tokenId)), limited: false };
+      const res = await getGraphQLClient().request<{ Trade: unknown[] }>({
+        document: QUERY_CHART_TRADES,
+        variables: { tokenId: tokenId.toLowerCase(), limit: CHART_TRADE_LIMIT + 1 },
+        signal,
+      });
+      const rows = res.Trade ?? [];
+      return { trades: prepareTrades(rows.slice(0, CHART_TRADE_LIMIT).map(toBigIntTrade)), limited: rows.length > CHART_TRADE_LIMIT };
     },
-    refetchInterval: 15_000,
+    refetchInterval: MOCK_MODE ? false : 15_000,
     staleTime: 10_000,
   });
-
-  const bars = useMemo(
-    () => buildOHLCBars(trades, RESOLUTION_SECONDS[resolution]),
-    [trades, resolution]
-  );
-
-  const stats = useMemo(() => computeChartStats(trades), [trades]);
-
-  return { bars, stats, trades, resolution, setResolution, isLoading };
+  const bars = useMemo(() => buildBars(data?.trades ?? NO_CHART_TRADES, resolution), [data, resolution]);
+  return { bars, trades: data?.trades ?? NO_CHART_TRADES, limited: data?.limited ?? false, resolution, setResolution,
+    isLoading, isError, isRefetchError, refetch };
 }
