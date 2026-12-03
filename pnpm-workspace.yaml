@@ -1,6 +1,10 @@
 packages:
   - 'frontend'
   - 'indexer'
+# RainbowKit 2.2.11 pins Cuer 0.0.3, which passes border: 0 to qr >= 0.6.
+# Remove this override when RainbowKit uses the fixed Cuer release upstream.
+overrides:
+  '@rainbow-me/rainbowkit@2.2.11>cuer': '0.0.4'
 allowBuilds:
   '@sentry/cli': true
   bufferutil: true

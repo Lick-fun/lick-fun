@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 export function WalletMenu() {
   return (
     <ConnectButton.Custom>
-      {({ account, chain, openAccountModal, openConnectModal, mounted }) => {
+      {({ account, chain, openAccountModal, openChainModal, openConnectModal, mounted }) => {
         const ready = mounted;
         const connected = ready && !!account && !!chain;
 
@@ -40,9 +40,23 @@ export function WalletMenu() {
             <button
               onClick={openConnectModal}
               type="button"
+              disabled={!ready}
+              aria-label={ready ? "Connect" : "Loading wallet"}
               className="flex items-center justify-center rounded-xl border border-figma-purple/30 bg-figma-card px-3.5 py-2.5 text-sm font-bold text-figma-white transition-all hover:border-figma-purple/70 hover:bg-figma-purple/10"
             >
               {!ready ? "" : "Connect"}
+            </button>
+          );
+        }
+
+        if (chain.unsupported) {
+          return (
+            <button
+              type="button"
+              onClick={openChainModal}
+              className="rounded-xl border border-amber-400/50 bg-amber-400/10 px-3.5 py-2.5 text-sm font-bold text-amber-300 hover:bg-amber-400/20"
+            >
+              Switch network
             </button>
           );
         }
@@ -159,6 +173,8 @@ function ConnectedMenu({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-label={`Wallet menu for ${headerName}`}
+        aria-expanded={open}
         className={cn(
           "flex items-center gap-2 pl-1 pr-3 py-1 rounded-full border transition-colors",
           open
