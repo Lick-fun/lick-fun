@@ -1,11 +1,12 @@
 import { createPublicClient, http, parseAbiItem, type Address } from "viem";
 import { extendHolderCheckpoint, TRANSFER_LOG_BATCH_SIZE, type CandidateCheckpoint } from "../activity/holderCheckpoint";
+import { SERVER_RPC_URL } from "./rpcClient";
 import backfill from "./data/lick-holder-backfill.json";
 
 const transfer = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const REFRESH_MS = 60_000;
-const rpc = createPublicClient({ transport: http("https://rpc2.monad.xyz", {
-  batch: { batchSize: TRANSFER_LOG_BATCH_SIZE, wait: 5 }, retryCount: 0, timeout: 5_000,
+const rpc = createPublicClient({ transport: http(SERVER_RPC_URL, {
+  batch: { batchSize: TRANSFER_LOG_BATCH_SIZE, wait: 5 }, retryCount: 0, timeout: 15_000,
 }) });
 
 let checkpoint: CandidateCheckpoint = { throughBlock: backfill.to_block, addresses: backfill.recipients };
