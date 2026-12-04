@@ -207,7 +207,7 @@ market caps) from this endpoint — if it's down, the site shows "No tokens yet"
 **Auto-deploy:** ✅ ON — pushing to `main` builds a new deployment and backfills from `start_block: 83961211`.
 
 ### Current Rollout & Endpoints
-- Active public endpoint (with `HolderCandidate` / `LickToken` `Transfer` indexing): `https://indexer.dev.hyperindex.xyz/a97af8a/v1/graphql` (prior `7624778` lacked `HolderCandidate`; `062fd48` is retired and returns HTTP 404).
+- Active public endpoint (with `HolderCandidate` / `LickToken` `Transfer` indexing): `https://indexer.dev.hyperindex.xyz/6dab24c/v1/graphql` (prior `a97af8a` / `7624778` / `062fd48` are superseded or retired).
 - Deployments from `main` include `LickToken` `Transfer` registration and the `HolderCandidate` entity for transfer-only holder discovery across all launchpad tokens. See [`RECOVERY.md`](RECOVERY.md) for verification queries before switching traffic.
 
 Notes:

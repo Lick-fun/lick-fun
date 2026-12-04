@@ -45,7 +45,7 @@ export const config = {
   graphql: {
     url: optional(
       "GRAPHQL_URL",
-      "https://indexer.dev.hyperindex.xyz/062fd48/v1/graphql",
+      "https://indexer.dev.hyperindex.xyz/6dab24c/v1/graphql",
     ),
   },
   founder: {
