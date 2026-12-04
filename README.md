@@ -98,13 +98,9 @@ Connected wallet → click Profile in nav → see live trading stats, reputation
 | GraduationPool | `0x33e576E95F0d6f6B214F602ec5022Ffed0Eae389` |
 | WMON | `0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A` |
 | Treasury (Safe multisig) | `0x9F3fDE2C42BA3B00110fC4dc3365782dFE2743fA` |
-RPC: TWO Alchemy PAYG endpoints (verified working 2026-07-17):
-- Browser (`NEXT_PUBLIC_MONAD_RPC`): origin-restricted to `lickfun.xyz` + `localhost:3010`
-- Server (`MONAD_RPC_URL`) + Keeper (`KEEPER_RPC_URL`): UNRESTRICTED, separate Alchemy app/key.
-Two-key split required because server-side Node.js processes never send an
-Origin/Referer header, so an origin-restricted browser key gets rejected with
-"Unspecified origin not on whitelist" — this bit us in prod, see
-`.memory/2026-07-17 - Alchemy origin restriction broke keeper and server RPC.txt` + `frontend/.env.example`.
+RPC:
+- **Browser (`NEXT_PUBLIC_MONAD_RPC`)**: browser-facing Monad RPC (with automatic fallback to `https://rpc.monad.xyz` and `https://rpc-mainnet.monadinfra.com`).
+- **Server (`MONAD_RPC_URL`) + Keeper (`KEEPER_RPC_URL`)**: server-side Monad RPC (currently Goldsky Edge on Railway; falls back to `NEXT_PUBLIC_MONAD_RPC` if unset). See `frontend/.env.example` for provider history and key-separation notes.
 
 ## Previous: Testnet Deployment (Monad chain 10143)
 
@@ -207,33 +203,23 @@ market caps) from this endpoint — if it's down, the site shows "No tokens yet"
 **Platform:** Envio hosted dashboard — https://envio.dev
 **Endpoint pattern:** `https://indexer.dev.hyperindex.xyz/<deployment-hash>/v1/graphql`
 **Config:** `indexer/config.yaml` (contracts, ABIs, chains, `start_block`)
-**Auto-deploy:** ✅ ON — a git push to `main` triggers a resync/redeploy.
+**Settings:** Indexer Directory `indexer`, Config File Path `config.yaml`, branch `main`
+**Auto-deploy:** ✅ ON — pushing to `main` builds a new deployment and backfills from `start_block: 83961211`.
 
-### ⚠️ Free-plan deletion (2026-08-23) — RESOLVED
-The indexer went over the Envio free plan and was **deleted**, which is why the site stopped
-showing live data. It has been **redeployed** via git push — the new endpoint is:
-
-```
-https://indexer.dev.hyperindex.xyz/062fd48/v1/graphql
-```
+### Current Rollout & Endpoints
+- Active public endpoint (prior schema, without `HolderCandidate`): `https://indexer.dev.hyperindex.xyz/7624778/v1/graphql` (`062fd48` is retired and returns HTTP 404).
+- New deployments from `main` include `LickToken` `Transfer` registration and the `HolderCandidate` entity for transfer-only holder discovery across all launchpad tokens. See [`RECOVERY.md`](RECOVERY.md) for verification queries before switching traffic.
 
 Notes:
-1. **New deployment = new hash.** Every redeploy issues a **new deployment hash** — you MUST
-   update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` in `frontend/.env.local` (and `GRAPHQL_URL` in
-   `telegram-bot/.env.example` / `telegram-bot/src/config.ts`) to the new URL, then redeploy
-   the frontend (Railway) so the env var takes effect.
-2. **Re-sync from `start_block`.** `config.yaml` points at mainnet (`chain 143`,
-   `start_block: 83961211`), so the new indexer re-indexes all historical events from
-   deployment. This takes time — the site shows partial/empty data until caught up.
-3. **API token.** `ENVIO_API_TOKEN` in `indexer/.env` / `frontend/.env.local` may need
-   regenerating if it was tied to the deleted deployment.
+1. **New deployment = new hash (on Development plan).** Check the Envio dashboard for the active URL after sync finishes. If the GraphQL endpoint changes, update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` on Railway (`lick-fun-frontend`) and redeploy the frontend so Next.js bakes in the new URL (and update `GRAPHQL_URL` / `ENVIO_GRAPHQL_URL` on any active bot or keeper services).
+2. **Re-sync from `start_block`.** `config.yaml` points at mainnet (`chain 143`, `start_block: 83961211`), so each new deployment re-indexes all historical events from deployment. Until a new `HolderCandidate`-enabled endpoint is verified and configured, the frontend falls back gracefully on `7624778` (and uses `/api/lick-holder-candidates` for the founder LICK token).
+3. **API token.** `ENVIO_API_TOKEN` in `indexer/.env` / `frontend/.env.local` may need regenerating if it was tied to a deleted deployment.
 
 ### Redeploy steps
-1. Push to `main` (auto-deploy picks up `indexer/config.yaml` + ABIs).
-2. Copy the **new GraphQL endpoint** from the Envio dashboard.
-3. Update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` in `frontend/.env.local` with the new hash.
-4. Push again → Railway redeploys the frontend with the new endpoint.
-5. Wait for the indexer to catch up on historical events.
+1. Push to `main` (auto-deploy picks up `indexer/config.yaml`, `indexer/schema.graphql`, handlers, and ABIs).
+2. Wait for the Envio dashboard to finish syncing from block `83961211` and verify `HolderCandidate` and `Trade` queries (see [`RECOVERY.md`](RECOVERY.md)).
+3. Copy the **new GraphQL endpoint** from the Envio dashboard.
+4. Update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` in Railway (`lick-fun-frontend`) and trigger a rebuild/redeploy (and update `frontend/.env.local` locally).
 
 > Note: `envio deploy` CLI is broken on Node v24 (needs Node ≤22) — deploy via the dashboard UI.
 
