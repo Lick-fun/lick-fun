@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Search, Home, Compass, TrendingUp, BookOpen, Plus, Radio } from "lucide-react";
+import { Search, Home, Compass, TrendingUp, BookOpen, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WalletMenu } from "@/components/layout/WalletMenu";
 
@@ -65,11 +65,6 @@ export function Header() {
               className="w-full rounded-xl border border-figma-purple/15 bg-figma-card py-2.5 pl-10 pr-4 text-sm text-figma-white outline-none transition-all placeholder:text-figma-muted focus:border-figma-purple/60 focus:shadow-glow-purple-sm"
             />
           </label>
-        </div>
-
-        <div className="hidden items-center gap-1.5 rounded-full border border-figma-green/20 bg-figma-green/5 px-3 py-1.5 text-xs font-bold text-figma-green md:flex">
-          <Radio className="size-3.5 animate-pulse" />
-          MONAD LIVE
         </div>
 
         <Link href="/create" className="hidden items-center gap-2 rounded-xl bg-figma-purple px-4 py-2.5 text-sm font-extrabold text-figma-white shadow-glow-purple-sm transition-all hover:-translate-y-0.5 hover:bg-figma-purple-soft sm:flex">
