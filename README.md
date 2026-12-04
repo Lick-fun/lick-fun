@@ -207,12 +207,12 @@ market caps) from this endpoint — if it's down, the site shows "No tokens yet"
 **Auto-deploy:** ✅ ON — pushing to `main` builds a new deployment and backfills from `start_block: 83961211`.
 
 ### Current Rollout & Endpoints
-- Active public endpoint (prior schema, without `HolderCandidate`): `https://indexer.dev.hyperindex.xyz/7624778/v1/graphql` (`062fd48` is retired and returns HTTP 404).
-- New deployments from `main` include `LickToken` `Transfer` registration and the `HolderCandidate` entity for transfer-only holder discovery across all launchpad tokens. See [`RECOVERY.md`](RECOVERY.md) for verification queries before switching traffic.
+- Active public endpoint (with `HolderCandidate` / `LickToken` `Transfer` indexing): `https://indexer.dev.hyperindex.xyz/a97af8a/v1/graphql` (prior `7624778` lacked `HolderCandidate`; `062fd48` is retired and returns HTTP 404).
+- Deployments from `main` include `LickToken` `Transfer` registration and the `HolderCandidate` entity for transfer-only holder discovery across all launchpad tokens. See [`RECOVERY.md`](RECOVERY.md) for verification queries before switching traffic.
 
 Notes:
 1. **New deployment = new hash (on Development plan).** Check the Envio dashboard for the active URL after sync finishes. If the GraphQL endpoint changes, update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` on Railway (`lick-fun-frontend`) and redeploy the frontend so Next.js bakes in the new URL (and update `GRAPHQL_URL` / `ENVIO_GRAPHQL_URL` on any active bot or keeper services).
-2. **Re-sync from `start_block`.** `config.yaml` points at mainnet (`chain 143`, `start_block: 83961211`), so each new deployment re-indexes all historical events from deployment. Until a new `HolderCandidate`-enabled endpoint is verified and configured, the frontend falls back gracefully on `7624778` (and uses `/api/lick-holder-candidates` for the founder LICK token).
+2. **Re-sync from `start_block`.** `config.yaml` points at mainnet (`chain 143`, `start_block: 83961211`), so each new deployment re-indexes all historical events from deployment. Until a `HolderCandidate`-enabled endpoint is verified and configured, the frontend falls back gracefully on older schemas (and uses `/api/lick-holder-candidates` for the founder LICK token).
 3. **API token.** `ENVIO_API_TOKEN` in `indexer/.env` / `frontend/.env.local` may need regenerating if it was tied to a deleted deployment.
 
 ### Redeploy steps
