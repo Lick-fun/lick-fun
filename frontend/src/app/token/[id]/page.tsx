@@ -30,6 +30,8 @@ import { FeeOverviewModal } from "@/components/token/FeeOverviewModal";
 import { CreatorBadge } from "@/components/ui/CreatorBadge";
 import { useTokenHolders } from "@/lib/hooks/useTokenHolders";
 import { useTokenTradeHistory } from "@/lib/hooks/useTokenTradeHistory";
+import { useLaunchpad } from "@/lib/hooks/useLaunchpad";
+import { isTokenListed } from "@/lib/launchpad";
 import { isAddress, transactionHash } from "@/lib/activity/tokenActivity";
 import { activeChain } from "@/lib/wagmi/config";
 
@@ -48,6 +50,7 @@ export default function TokenDetailPage() {
   }, []);
 
   const { data: token, isLoading: tokenLoading, error: tokenError, refetch: refetchToken } = useToken(tokenId);
+  const launchpad = useLaunchpad();
   const { data: market } = useMarket(tokenId);
   const creatorAddress = token?.creator ?? "";
   const { data: reputation } = useReputation(creatorAddress);
@@ -117,6 +120,27 @@ export default function TokenDetailPage() {
       <div className="max-w-7xl mx-auto px-4 lg:pl-sidebar lg:pr-4 text-center py-20">
         <h2 className="text-figma-2xl text-figma-white font-bold mb-2">Token not found</h2>
         <Link href="/discover" className="text-figma-green hover:underline">Back to Discover</Link>
+      </div>
+    );
+  }
+
+  /* ── Launch pad gate ──
+     Only the founder token is on the platform until it graduates, and tokens
+     created before the launch pad opened stay hidden permanently. Deep links
+     to any of them land here instead of rendering the token. */
+  if (!isTokenListed(token, launchpad.founder)) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 lg:pl-sidebar lg:pr-4 text-center py-20">
+        <h2 className="text-figma-2xl text-figma-white font-bold mb-2">
+          This token isn&apos;t on the platform
+        </h2>
+        <p className="mx-auto mb-6 max-w-md text-figma-sm text-figma-muted">
+          Launches open when $LICK graduates. Until then Lickfun lists the founder
+          token only.
+        </p>
+        <Link href="/" className="text-figma-green hover:underline">
+          Back to $LICK
+        </Link>
       </div>
     );
   }

@@ -16,6 +16,8 @@ import {
 } from "@/lib/format";
 import { TokenCard } from "@/components/token/TokenCard";
 import { TokenCardSkeleton } from "@/components/ui/Skeleton";
+import { LaunchpadGate } from "@/components/launchpad/LaunchpadGate";
+import { useLaunchpad } from "@/lib/hooks/useLaunchpad";
 import { Search, Plus, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +57,7 @@ function getTokenDisplaySymbol(symbol: string): string {
 export default function DiscoverPage() {
   const { data: tokens = [], isLoading } = useAllTokens();
   const { data: monUsdPrice } = useMonUsdPrice();
+  const { open: launchpadOpen } = useLaunchpad();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortKey>("newest");
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -114,6 +117,9 @@ export default function DiscoverPage() {
         <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight text-figma-white md:text-5xl">Find your next obsession.</h1>
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-figma-muted">Filter fresh launches, inspect creator reputation, and discover what&apos;s moving on Monad.</p>
       </div>
+
+      {/* Launch pad gate: opens when the founder token graduates */}
+      <LaunchpadGate />
 
       {/* Search + Controls */}
       <div className="space-y-3 mb-8">
@@ -190,17 +196,19 @@ export default function DiscoverPage() {
         <div className="text-center py-20 text-figma-muted">
           <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-figma-purple/15 text-figma-purple-soft"><Search className="size-6" /></div>
           <p className="text-figma-lg text-figma-white font-medium mb-2">
-            No tokens found
+            Nothing here yet
           </p>
           <p className="text-figma-sm mb-6">
-            Try a different search or filter.
+            {launchpadOpen
+              ? "Try a different search or filter."
+              : "Launches open when $LICK graduates — follow its progress in the meantime."}
           </p>
           <Link
-            href="/create"
+            href={launchpadOpen ? "/create" : "/"}
             className="btn-lick text-sm inline-flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
-            Create the first one
+            {launchpadOpen ? "Create the first one" : "Back to $LICK"}
           </Link>
         </div>
       ) : (
@@ -233,13 +241,15 @@ export default function DiscoverPage() {
         </div>
       )}
 
-      {/* Mobile FAB */}
-      <Link
-        href="/create"
-        className="md:hidden fixed bottom-20 right-4 z-40 w-14 h-14 rounded-full gradient-lick flex items-center justify-center"
-      >
-        <Plus className="w-6 h-6 text-figma-bg" />
-      </Link>
+      {/* Mobile FAB — only once the launch pad is open */}
+      {launchpadOpen && (
+        <Link
+          href="/create"
+          className="md:hidden fixed bottom-20 right-4 z-40 w-14 h-14 rounded-full gradient-lick flex items-center justify-center"
+        >
+          <Plus className="w-6 h-6 text-figma-bg" />
+        </Link>
+      )}
       </div>
     </div>
   );

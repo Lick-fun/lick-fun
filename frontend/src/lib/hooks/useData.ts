@@ -21,6 +21,7 @@ import {
 } from "@/lib/wagmi/contracts";
 import { buildBars, CHART_TRADE_LIMIT, prepareTrades, type ChartResolution, type ChartTrade } from "@/lib/chart/tradeChart";
 import { getGraphQLClient } from "@/lib/graphql/client";
+import { FOUNDER_TOKEN_ADDRESS, listedTokens } from "@/lib/launchpad";
 import {
   QUERY_ALL_TOKENS,
   QUERY_TOKEN,
@@ -112,7 +113,7 @@ function mockDelay<T>(value: T, ms = 250): Promise<T> {
 /* ──────────────────────────────────────────────────────────────────────────────── */
 
 export function useAllTokens() {
-  return useQuery({
+  const query = useQuery({
     queryKey: ["all-tokens"],
     queryFn: async () => {
       if (MOCK_MODE) {
@@ -129,6 +130,26 @@ export function useAllTokens() {
     refetchInterval: MOCK_MODE ? false : 15_000, // live prices on home + discover grids
     staleTime: 10_000, // share across concurrent users within the poll window
   });
+
+  /* Launch-pad gate. Until the founder token graduates the platform only lists
+     the founder token, so every consumer of "all tokens" (home, discover,
+     markets, anything added later) is filtered in one place. Shared through
+     react-query with the token pages, so this is usually a cache hit. */
+  const founderQuery = useToken(FOUNDER_TOKEN_ADDRESS);
+  const founder = founderQuery.data ?? null;
+  const waitingForFounder = !MOCK_MODE && founderQuery.isLoading;
+
+  const data = useMemo(
+    // Mock fixtures predate the gate and exist for local UI work only.
+    () => (MOCK_MODE ? query.data ?? [] : listedTokens(query.data ?? [], founder)),
+    [query.data, founder],
+  );
+
+  return {
+    ...query,
+    data,
+    isLoading: query.isLoading || waitingForFounder,
+  };
 }
 
 export function useToken(tokenId: string) {

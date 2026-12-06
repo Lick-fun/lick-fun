@@ -9,6 +9,8 @@ import { useRouter } from "next/navigation";
 import { parseEther, formatEther } from "viem";
 import { cn } from "@/lib/utils";
 import { useCreateToken } from "@/lib/hooks/useCreateToken";
+import { useLaunchpad } from "@/lib/hooks/useLaunchpad";
+import { LaunchpadGate } from "@/components/launchpad/LaunchpadGate";
 import {
   FeeConfigSelector,
   type CustomFeeConfig,
@@ -73,6 +75,7 @@ export default function CreateTokenPage() {
     tokenAddress, txHash, error, reset, uploadStatus, step,
   } = useCreateToken();
   const router = useRouter();
+  const { open: launchpadOpen } = useLaunchpad();
 
   // Connected wallet's native MON balance (for the dev-purchase row).
   const { data: monBalance } = useBalance({ address });
@@ -215,6 +218,13 @@ export default function CreateTokenPage() {
 
   // uploadLabel is reserved for future use
   void uploadStatus;
+
+  /* ── Launch pad closed ──
+     Nothing can be created on the platform until the founder token graduates.
+     The gate renders the progress toward graduation. */
+  if (!launchpadOpen) {
+    return <LaunchpadGate variant="full" />;
+  }
 
   /* ── Disconnected ── */
   if (!isConnected) {

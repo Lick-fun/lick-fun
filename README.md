@@ -18,6 +18,20 @@ No open posting feed. No shilling. Your behavior is your content.
 
 ---
 
+## Launch Pad Gate
+
+Until the founder token — **$LICK** (`0x0236787a1baaeed46a123fa264a2355eed11d151`) — graduates at **100,000 MON**, Lickfun lists that token and nothing else, and creating a token is disabled. Every listing surface says **“Launches open when $LICK graduates.”**
+
+The rules are pure and shared by client and server code in `frontend/src/lib/launchpad.ts`:
+
+- the founder token is always listed;
+- before graduation, nothing else is listed;
+- once the pad opens, tokens created **before** it opened stay hidden permanently (only launches made after graduation appear).
+
+They are enforced in `useAllTokens()` (which powers the home grid, ticker, discover, and prediction markets), on the token detail route (deep links to hidden tokens are blocked), on profiles (Holdings / Tokens Created / Activity), and in `app/sitemap.ts`. Set `NEXT_PUBLIC_FOUNDER_TOKEN_ADDRESS` to point the gate at a different founder token.
+
+---
+
 ## How It Works
 
 ### 1. Create

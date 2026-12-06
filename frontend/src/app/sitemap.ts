@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getGraphQLClient } from "@/lib/graphql/client";
 import { QUERY_ALL_TOKENS, QUERY_ALL_PROFILES } from "@/lib/graphql/queries";
+import { FOUNDER_TOKEN_ADDRESS, listedTokens } from "@/lib/launchpad";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://lickfun.xyz";
 
@@ -17,6 +18,7 @@ interface SitemapTokenRow {
   id: string;
   createdAt: string;
   graduated: boolean;
+  graduatedAt?: string | null;
 }
 
 interface SitemapProfileRow {
@@ -94,12 +96,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       client.request<AllProfilesResponse>(QUERY_ALL_PROFILES),
     ]);
 
-    tokenRoutes = (tokensRes.Token ?? []).map((token) => ({
-      url: `${SITE_URL}/token/${token.id}`,
-      lastModified: new Date(Number(token.createdAt) * 1000),
-      changeFrequency: "hourly" as const,
-      priority: token.graduated ? 0.7 : 0.6,
-    }));
+    tokenRoutes = (() => {
+      // Launch-pad gate: only the founder token is listed until it graduates,
+      // and tokens created before the pad opened stay hidden permanently, so
+      // the sitemap must not advertise them either.
+      const rows = (tokensRes.Token ?? []).map((token) => ({
+        ...token,
+        createdAt: BigInt(token.createdAt),
+        graduatedAt: token.graduatedAt != null ? BigInt(token.graduatedAt) : null,
+      }));
+      const founder = rows.find((row) => row.id.toLowerCase() === FOUNDER_TOKEN_ADDRESS) ?? null;
+
+      return listedTokens(rows, founder).map((token) => ({
+        url: `${SITE_URL}/token/${token.id}`,
+        lastModified: new Date(Number(token.createdAt) * 1000),
+        changeFrequency: "hourly" as const,
+        priority: token.graduated ? 0.7 : 0.6,
+      }));
+    })();
 
     profileRoutes = (profilesRes.Profile ?? [])
       .slice(0, MAX_PROFILES)

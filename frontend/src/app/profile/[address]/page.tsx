@@ -10,7 +10,8 @@ import { PortfolioSummary } from "@/components/profile/PortfolioSummary";
 import { HoldingsList } from "@/components/profile/HoldingsList";
 import { CreatedTokensList } from "@/components/profile/CreatedTokensList";
 import { ActivityTabs } from "@/components/profile/ActivityTabs";
-import { useProfile, useTokensByCreator, useTokensMeta } from "@/lib/hooks/useData";
+import { useProfile, useTokensByCreator, useTokensMeta, useAllTokens } from "@/lib/hooks/useData";
+import { useLaunchpad } from "@/lib/hooks/useLaunchpad";
 import { useReputation } from "@/lib/hooks/useReputation";
 import { useProfileMeta } from "@/lib/hooks/useProfileMeta";
 import { useTokenHoldings } from "@/lib/hooks/useTokenHoldings";
@@ -49,9 +50,33 @@ export default function ProfilePage() {
   const { data: profileMeta, refetch: refetchProfileMeta } = useProfileMeta(addr);
   const { data: monUsdPrice } = useMonUsdPrice();
 
+  /* Launch-pad gate: only tokens the platform lists may appear on a profile.
+     `filterTokens` uses the founder token's graduation state + createdAt, while
+     the listed-id set covers holdings/trades (which carry no createdAt). */
+  const { filterTokens } = useLaunchpad();
+  const { data: platformTokens = [] } = useAllTokens();
+  const listedTokenIds = useMemo(
+    () => new Set(platformTokens.map((t) => t.id.toLowerCase())),
+    [platformTokens],
+  );
+  const createdTokens = useMemo(() => filterTokens(tokens), [filterTokens, tokens]);
+
   // Holdings (tokens the user bought) + raw trades for ActivityTabs
-  const { holdings, trades: holdingTrades, totals: holdingsTotals, isLoading: holdingsLoading } =
+  const { holdings: allHoldings, trades: allHoldingTrades, isLoading: holdingsLoading } =
     useTokenHoldings(addr, monUsdPrice);
+  const holdings = useMemo(
+    () => allHoldings.filter((h) => listedTokenIds.has(h.tokenId.toLowerCase())),
+    [allHoldings, listedTokenIds],
+  );
+  const holdingTrades = useMemo(
+    () => allHoldingTrades.filter((t) => listedTokenIds.has(t.token_id.toLowerCase())),
+    [allHoldingTrades, listedTokenIds],
+  );
+  const holdingsTotals = useMemo(() => {
+    const totalValueMon = holdings.reduce((sum, h) => sum + h.currentValueMon, 0);
+    const totalCostBasisMon = holdings.reduce((sum, h) => sum + h.costBasisMon, 0);
+    return { totalValueMon, totalCostBasisMon, count: holdings.length };
+  }, [holdings]);
 
   // Creator fees for tokens created by this user
   const { data: creatorFees, isLoading: feesLoading } = useCreatorFees(addr);
@@ -60,7 +85,7 @@ export default function ProfilePage() {
   // (the Envio indexer intentionally stores empty name/symbol strings — see
   // resolveTokenMeta / useTokenMeta pattern on the token detail page).
   // Applies to both "Tokens Created" (keyed by `id`) and "Holdings" (keyed by `tokenId`).
-  const tokensResolved = useTokensMeta(tokens);
+  const tokensResolved = useTokensMeta(createdTokens);
 
   // Holdings use `tokenId` as the id field — adapt to the {id,name,symbol} shape
   // useTokensMeta expects, resolve, then merge resolved name/symbol back.

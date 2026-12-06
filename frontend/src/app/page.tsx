@@ -26,6 +26,7 @@ import {
   formatTxCount,
 } from "@/lib/format";
 import { FounderTokenBanner } from "@/components/home/FounderTokenBanner";
+import { LaunchpadGate } from "@/components/launchpad/LaunchpadGate";
 import { KNOWN_ADDRESS_LABELS, isKnownAddress } from "@/lib/knownAddresses";
 
 type SortOption = "lastTrade" | "largestMC" | "newestCreated" | "highestVolume";
@@ -59,10 +60,25 @@ function getTokenDisplaySymbol(symbol: string): string {
 
 export default function HomePage() {
   const { data: tokens = [], isLoading } = useAllTokens();
-  const { data: recentTrades = [], isLoading: tradesLoading } = useRecentTrades(10);
+  const { data: rawRecentTrades = [], isLoading: tradesLoading } = useRecentTrades(50);
   const { data: monUsdPrice } = useMonUsdPrice();
   const [activeSort, setActiveSort] = useState<SortOption>("largestMC");
   const [currentPage, setCurrentPage] = useState(1);
+
+  /* useAllTokens() is launch-pad gated (founder token only until it graduates),
+     so the ticker also has to drop trades on tokens that aren't listed. We pull
+     a wider window and keep the newest 10 trades on listed tokens. */
+  const listedTokenIds = useMemo(
+    () => new Set(tokens.map((t) => t.id.toLowerCase())),
+    [tokens],
+  );
+  const recentTrades = useMemo(
+    () =>
+      rawRecentTrades
+        .filter((trade) => listedTokenIds.has(trade.token_id.toLowerCase()))
+        .slice(0, 10),
+    [rawRecentTrades, listedTokenIds],
+  );
 
   /* Resolve any empty token names/symbols by reading them from the contract directly.
      This makes the trending cards, the buys/sells ticker, and the token grid below
@@ -286,6 +302,9 @@ export default function HomePage() {
             : undefined
         }
       />
+
+      {/* ── Launch pad gate: opens when the founder token graduates ── */}
+      <LaunchpadGate />
 
       {/* ── Trending Now Banner ── */}
       <div className="mt-10 flex items-center justify-center gap-3">
