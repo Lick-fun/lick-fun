@@ -12,7 +12,7 @@
 |---|---|
 | **Product** | Lickfun.xyz — meme-token launchpad on **Monad mainnet (chain 143)**, bonding curve → V2-style DEX at graduation, on-chain creator reputation. |
 | **Live site** | https://lickfun.xyz (Railway project `charismatic-forgiveness`, service `lick-fun-frontend`) |
-| **Repo / branch** | `git@github.com:Lick-fun/lick-fun.git`, `main`, HEAD **`f43ff9c`** (clean working tree) |
+| **Repo / branch** | `git@github.com:Lick-fun/lick-fun.git`, `main` — latest feature commit **`f43ff9c`** (launch-pad gate), docs refreshed after it |
 | **Launch state** | 🚫 **Launch pad gated.** Only the founder token **$LICK** is listed; creation is disabled and the UI says *“Launches open when $LICK graduates.”* |
 | **$LICK progress** | **29.0%** — 29,042.10 MON of the **100,000 MON** graduation threshold (not graduated) |
 | **Indexer** | Envio HyperIndex (hosted) — `https://indexer.dev.hyperindex.xyz/6dab24c/v1/graphql` (auto-deploys from `main`) |
@@ -325,6 +325,7 @@ Update **all** of these, then rebuild:
 | Commit | What |
 |---|---|
 | `f43ff9c` | Launch-pad gate: founder token only until graduation; gate UI on home/discover/create; hidden-token deep links blocked; sitemap filtered; 6 new tests |
+| docs | README / RECOVERY / MEMORY / PROFILE / env examples / `HANDOFF.md` reconciled with production (2026-12-07) |
 | `3c11382` | Removed the homepage hero block and the “MONAD LIVE” header pill |
 | `585b383` | Default indexer endpoint → `6dab24c` (also bot/keeper defaults) |
 | `1038dd9` | README: verify + record `a97af8a` |

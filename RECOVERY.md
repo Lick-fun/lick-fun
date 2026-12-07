@@ -9,7 +9,7 @@
 | Indexer | Envio hosted — `https://indexer.dev.hyperindex.xyz/6dab24c/v1/graphql` (verified: `progressBlock 128660179`, `eventsProcessed 739`, 4 `Token` rows) |
 | Server RPC | Goldsky Edge via `MONAD_RPC_URL` |
 | Holder scanner | `/api/lick-holder-candidates` live: `throughBlock 128660195`, 42 candidate addresses |
-| Repo | `main`, HEAD `f43ff9c`, clean tree |
+| Repo | `main`; latest feature commit `f43ff9c`, docs refreshed 2026-12-07 |
 | Tests | 240 Forge · 61 reputation · 30 indexer · 17 frontend |
 
 If any of the above is wrong, start from §1 (indexer) or §2 (Railway) below. The rest of this document is the
