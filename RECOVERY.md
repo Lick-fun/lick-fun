@@ -1,9 +1,31 @@
 # Lickfun.xyz production recovery
 
-## Incident snapshot — 2026-11-28
+## Current state — 2026-12-07 (read this first)
+
+| | |
+|---|---|
+| Site | https://lickfun.xyz — **healthy** (Railway `lick-fun-frontend`, port 3010) |
+| Product state | **Launch pad gated**: only the founder token `$LICK` (`0x0236…d151`) is listed; creation is disabled until it graduates at 100,000 MON (**29.0%**, ~29,042 MON). Home/discover show *“Launches open when $LICK graduates.”* |
+| Indexer | Envio hosted — `https://indexer.dev.hyperindex.xyz/6dab24c/v1/graphql` (verified: `progressBlock 128660179`, `eventsProcessed 739`, 4 `Token` rows) |
+| Server RPC | Goldsky Edge via `MONAD_RPC_URL` |
+| Holder scanner | `/api/lick-holder-candidates` live: `throughBlock 128660195`, 42 candidate addresses |
+| Repo | `main`, HEAD `f43ff9c`, clean tree |
+| Tests | 240 Forge · 61 reputation · 30 indexer · 17 frontend |
+
+If any of the above is wrong, start from §1 (indexer) or §2 (Railway) below. The rest of this document is the
+2026-11-28 incident runbook, kept because the failure modes (deleted Envio deployment, Railway edge fallback,
+DNS/TLS on `www`) recur. For the full current picture see [`HANDOFF.md`](HANDOFF.md).
+
+**Endpoint rotation is routine.** The Envio Development plan deletes deployments after 30 days, and every push
+to `main` creates a new hash. When the hash changes, update all consumers — the checklist is in
+[`HANDOFF.md` §7](HANDOFF.md#7-build-test-deploy) — not just one Railway variable.
+
+---
+
+## Incident snapshot — 2026-11-28 (historical)
 
 - `https://lickfun.xyz` and its current DNS target, `f1crfw68.up.railway.app`, both returned Railway's edge fallback (`404 Application not found`, `x-railway-fallback: true`). DNS resolution works. Railway dashboard access is needed to distinguish a missing deployment or service, billing suspension, or incorrect public networking.
-- The GraphQL endpoint documented in the repo (`https://indexer.dev.hyperindex.xyz/062fd48/v1/graphql`) returned HTTP 404 for a real `Token` query. The Envio dashboard is needed to confirm its deployment status. An earlier deployment was deleted under the Development plan; the current [plan rules](https://docs.envio.dev/docs/HyperIndex/hosted-service-deployment.md#development-plan-fair-usage-policy) also cap Development deployments at 30 days.
+- The GraphQL endpoint documented at the time (`…/062fd48/v1/graphql`, since superseded by `6dab24c`) returned HTTP 404 for a real `Token` query. The Envio dashboard is needed to confirm its deployment status. An earlier deployment was deleted under the Development plan; the current [plan rules](https://docs.envio.dev/docs/HyperIndex/hosted-service-deployment.md#development-plan-fair-usage-policy) also cap Development deployments at 30 days.
 - `www.lickfun.xyz` uses Namecheap HTTP forwarding to the apex. HTTP forwarded correctly, but HTTPS to `www` did not connect. Fix the apex first, then set up and verify HTTPS on `www` if serving that hostname.
 - A read-only call to Monad mainnet (chain 143) confirmed deployed bytecode at the existing Factory. This recovery does not require deploying contracts, signing transactions, or moving funds.
 
@@ -30,7 +52,7 @@ The mainnet founder token has a verified `Transfer` recipient backfill in `front
 
 ## 2. Restore Railway's frontend and public route
 
-In [Railway](https://railway.com/dashboard), check workspace billing, the production frontend service's deployment history and logs, its GitHub source, and **Settings → Networking**. Reuse the existing service and its Variables if possible. If rebuilding the service, use the shared pnpm workspace at the repository root, Node 22, and pnpm 10. The following commands were used for local build verification (the production start script listens on port 3010):
+In [Railway](https://railway.com/dashboard), check workspace billing, the production frontend service's deployment history and logs, its GitHub source, and **Settings → Networking**. Reuse the existing service and its Variables if possible. If rebuilding the service, use the shared pnpm workspace at the repository root, Node 22, and **pnpm 9.15.9** (the version Railway actually installs; the Cuer override must live in root `package.json` → `pnpm.overrides`, because pnpm 9 ignores overrides in `pnpm-workspace.yaml`). The following commands are used for the production build (the start script listens on port 3010):
 
 | Setting | Value |
 |---|---|
@@ -58,8 +80,19 @@ NEXT_PUBLIC_FOUNDER_TOKEN_ADDRESS=0x0236787a1baaeed46a123fa264a2355eed11d151
 
 Set `NEXT_PUBLIC_MONAD_RPC` to a browser-appropriate endpoint and `MONAD_RPC_URL` to the existing server-only RPC endpoint. Restore the existing Storj bucket configuration (`STORJ_*` and `NEXT_PUBLIC_STORAGE_BASE_URL`) for persistent token/profile metadata and images. Keep private credentials in the dashboards or a secret manager, not in Git or chat.
 
-Test the deployed frontend on its Railway-provided hostname before changing DNS. Attach `lickfun.xyz` to the healthy frontend service on port `3010`. In Namecheap, use the **CNAME and verification TXT values shown by Railway**; change them only if necessary. Wait for Railway to confirm the domain and issue the certificate. Confirm HTTPS, homepage, Discover, an existing token, its trades/chart and image, and a wallet connection on chain 143. Do not use a real trade as a health check. If Envio is still backfilling, make clear that token data can be incomplete and do not mistake an HTTP 200 for full recovery.
+Test the deployed frontend on its Railway-provided hostname before changing DNS. Attach `lickfun.xyz` to the healthy frontend service on port `3010`. In Namecheap, use the **CNAME and verification TXT values shown by Railway**; change them only if necessary. Wait for Railway to confirm the domain and issue the certificate. Confirm HTTPS, homepage, Discover, $LICK's page with trades/chart/holders, and a wallet connection on chain 143. Do not use a real trade as a health check. If Envio is still backfilling, make clear that token data can be incomplete and do not mistake an HTTP 200 for full recovery.
+
+Launch-pad checks (expected while $LICK is ungraduated — see [`HANDOFF.md` §3](HANDOFF.md#3-launch-pad-gate-why-only-one-token-shows)):
+
+- the home grid, ticker and Discover mention **only** `0x0236787a1baaeed46a123fa264a2355eed11d151`;
+- the notice *“Launches open when $LICK graduates.”* is visible on home and Discover;
+- `/create` renders the gate card, not the form;
+- `/token/<any other address>` renders “This token isn’t on the platform”;
+- `/sitemap.xml` contains only that one `/token/…` URL;
+- browser console is clean (WalletConnect analytics errors only appear if a placeholder project id was used at build time).
 
 ## 3. Verify background workers separately
 
-The web frontend does not require the graduation/vault keeper (`script/`) or Telegram bot (`telegram-bot/`) to start. Once Envio is caught up, set the keeper's `ENVIO_GRAPHQL_URL` and the bot's `GRAPHQL_URL` to the new endpoint. Check whether the original Railway services are active before restarting or replacing them. The keeper can submit mainnet transactions; do not run a duplicate instance or use a wallet key for frontend recovery. Before resuming it, confirm its existing funded service wallet, RPC, and V3 vault configuration in the Railway dashboard. Check worker logs after any approved change.
+The web frontend does not require the graduation/vault keeper (`script/`) or Telegram bot (`telegram-bot/`) to start. Once Envio is caught up, set the keeper's `ENVIO_GRAPHQL_URL` and the bot's `GRAPHQL_URL` to the new endpoint — both code defaults currently point at `6dab24c`, but **confirm the Railway Variables**, which are not redeployed by a frontend build. Check whether the original Railway services are active before restarting or replacing them. The keeper can submit mainnet transactions; do not run a duplicate instance or use a wallet key for frontend recovery. Before resuming it, confirm its existing funded service wallet, RPC, and V3 vault configuration in the Railway dashboard. Check worker logs after any approved change.
+
+While the launch pad is gated, the bot's `ENABLE_OTHER_TOKEN_ALERTS=true` can still post alerts for tokens that are hidden on the site — consider `false` until graduation.

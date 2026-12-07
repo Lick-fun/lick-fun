@@ -85,8 +85,9 @@ const transportBatchConfig = {
 const testnetPrimaryRpc = process.env.NEXT_PUBLIC_MONAD_TESTNET_RPC || "https://testnet-rpc.monad.xyz";
 const testnetFallbackRpc = "https://testnet-rpc.monad.xyz";
 
-// Mainnet: Ankr (migrated 2026-08-29). Fallback to the public endpoint only
-// if the primary fails — the public endpoint rate-limits hard under load.
+// Mainnet: NEXT_PUBLIC_MONAD_RPC (browser-safe). Public endpoints are only
+// fallbacks — they rate-limit hard under load. Server-side reads use the
+// separate MONAD_RPC_URL (Goldsky Edge) via lib/server/rpcClient.ts.
 const mainnetPrimaryRpc = process.env.NEXT_PUBLIC_MONAD_RPC || "https://rpc.monad.xyz";
 const mainnetRpcUrls = [...new Set([
   mainnetPrimaryRpc, "https://rpc.monad.xyz", "https://rpc-mainnet.monadinfra.com",

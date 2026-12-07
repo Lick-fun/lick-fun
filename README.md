@@ -6,9 +6,18 @@
 [![Solidity](https://img.shields.io/badge/Solidity-0.8.27-blue)](https://soliditylang.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
 [![Foundry](https://img.shields.io/badge/Foundry-latest-orange)](https://getfoundry.sh/)
-[![Tests](https://img.shields.io/badge/Tests-240%20Forge%20•%2061%20Vitest-green)](.)
+[![Tests](https://img.shields.io/badge/Tests-240%20Forge%20•%2061%20reputation%20•%2030%20indexer%20•%2017%20frontend-green)](.)
 
-**Status:** 🟢 **Live on Monad mainnet (chain 143)** · **V3 self-healing vaults (2026-08-23)** — VaultBuybackBurnV3 + VaultLPSupportV3 live, buyback-and-burn now genuinely autonomous via `reconcileUntracked()` (resolves AUDIT_PREAUDIT.md H-01); Railway keeper env updated (VAULT_IS_V3=true) · **nad.fun-style chart overhaul (2026-08-23)** — candles default, price header (PRICE USD/MON/FDV), timeframe-scoped stats grid, last-price line fixed across chart modes · **Reputation sigmoid fix (2026-07-17)** — recalibrated sigmoid steepness (K: 0.15 → 8.0) so wallets with no/low on-chain activity no longer default to ~48 reputation (now ≈3.9); added `isSparse` flag + "Unranked" UI state · 29-finding mainnet security audit completed + all fixes applied (164 → 176 Forge tests) · Phase 3 — custom fee config for all users · **Phase 4 hardening (2026-07-13)** — V2 buyback-and-burn vault live (burn-to-dead-address, works with every ERC-20), vault auto-execution at 50 MON threshold with 5% on-chain slippage cap, untracked-vault-balance Telegram alerting in the keeper, Storj-backed profile metadata (survives Railway redeploys), Sentry error monitoring + Plausible analytics opt-in (env-gated, no-op without DSN), `/terms` and `/privacy` pages (legal-review pending) · **UI overhaul (2026-07-16)** — full Figma redesign (purple/lime theme) merged across every page and component, production infra (Sentry, WalletConnect fail-fast, Storj-backed profile storage) verified intact · **Profile/reputation upgrades (2026-07-16)** — new "First Graduation" badge (12 badges total), on-chain token name/symbol resolution on profile Holdings + Tokens Created lists (fixes blank names from indexer), token page Holders list now shows the bonding curve (pre-grad unsold supply), the DEX liquidity pool (post-grad), and the dead/burn address (🔥 Burned) as labeled rows · **Profile Activity tabs (2026-07-16)** — Activity rows (All/Buys/Sells) now show the token **name** (was symbol only) with USD value traded as primary (MON secondary); Creates tab shows token name + market cap USD; holdings name fallback fixed so on-chain `name()`/`symbol()` resolution fires instead of leaking truncated contract addresses · **Reputation consistency fix (2026-07-16)** — unified the token page + profile page onto a single sigmoid scoring engine (removed divergent legacy linear `computeReputation`), trader-only wallets now get a Starter score (was blank), homepage "Highest Reputation" sort renamed to "Highest Volume" (was volume-sorted under a misleading label), `medianGradVolume` normalized to the 100k MON graduation threshold (was per-profile → always ~1.0), "Never Rug" + "Pre-buy Honest" badges suppressed until their signals are indexed, profile OG/Twitter meta tags migrated to Storj (was local-disk, stale on Railway redeploys). 4 tokens live, fees verified to Safe multisig treasury `0x9F3fDE2C42BA3B00110fC4dc3365782dFE2743fA` (block 83961211).
+**Status (2026-12-07):** 🟢 **Live on Monad mainnet (chain 143)** at https://lickfun.xyz
+
+- **Launch pad gated — only the founder token is listed.** `$LICK` (`0x0236787a1baaeed46a123fa264a2355eed11d151`) is the only token on the platform until it graduates at **100,000 MON** (it is at **29.0%**, ~29,042 MON). Creation is disabled and every listing surface says *“Launches open when $LICK graduates.”* See [Launch Pad Gate](#launch-pad-gate).
+- **Holders + trade history restored (2026-12-06).** Holders are discovered from every ERC-20 `Transfer` (Envio `HolderCandidate` + a checked-in LICK backfill + finalized-block scanning) and verified against on-chain `balanceOf`/`totalSupply` at one block. Trades are keyset-paginated.
+- **Indexer:** Envio HyperIndex `https://indexer.dev.hyperindex.xyz/6dab24c/v1/graphql` (auto-deploys from `main`).
+- **RPC:** Goldsky Edge server-side (`MONAD_RPC_URL`).
+- **V3 self-healing vaults** live; buyback-and-burn is autonomous via `reconcileUntracked()`.
+- **Chart:** nad.fun-style Lightweight Charts rebuild (candles default, PRICE USD/MON/FDV header, timeframe-scoped stats).
+
+> **Starting a new session?** Read [`HANDOFF.md`](HANDOFF.md) first — it records the exact live state, endpoints, verified numbers, deploy steps and open work. [`RECOVERY.md`](RECOVERY.md) is the incident/rebuild runbook; [`MEMORY.md`](MEMORY.md) is the dated session log.
 
 ## Overview
 
@@ -18,9 +27,25 @@ No open posting feed. No shilling. Your behavior is your content.
 
 ---
 
+## Documentation map
+
+| File | What it is for |
+|---|---|
+| [`HANDOFF.md`](HANDOFF.md) | **Start here.** Exact live state: endpoints, verified numbers, deploy/endpoint-rotation steps, open work. |
+| [`RECOVERY.md`](RECOVERY.md) | Incident + rebuild runbook (deleted Envio deployment, Railway recovery, DNS/TLS, workers). |
+| [`MEMORY.md`](MEMORY.md) | Dated session log, newest first. |
+| [`frontend/CHART_DESIGN.md`](frontend/CHART_DESIGN.md) | Chart data contract and browser verification playbook. |
+| [`script/README.md`](script/README.md) | Graduation/vault keeper operations. |
+| [`telegram-bot/README.md`](telegram-bot/README.md) | Bot setup and alert behaviour. |
+| [`contracts/README.md`](contracts/README.md) | Contract layout, tests, audit reports. |
+
+---
+
 ## Launch Pad Gate
 
 Until the founder token — **$LICK** (`0x0236787a1baaeed46a123fa264a2355eed11d151`) — graduates at **100,000 MON**, Lickfun lists that token and nothing else, and creating a token is disabled. Every listing surface says **“Launches open when $LICK graduates.”**
+
+Current progress (2026-12-07): **29.0%** — 29,042.10 MON of 100,000 MON.
 
 The rules are pure and shared by client and server code in `frontend/src/lib/launchpad.ts`:
 
@@ -36,6 +61,8 @@ They are enforced in `useAllTokens()` (which powers the home grid, ticker, disco
 
 ### 1. Create
 A creator submits a token with a name, symbol, image, and fee tier. An optional 30-second delay provides anti-snipe protection.
+
+> **Today:** creating is **disabled** — the launch pad is gated until the founder token graduates (see [Launch Pad Gate](#launch-pad-gate)). `/create` shows the graduation progress instead of the form.
 
 ### 2. Trade
 Anyone can buy/sell on the bonding curve. Symmetric anti-sniping penalties protect early traders (decays over 7 blocks: 80% → 40% → 20% → 15% → 10% → 10% → 5% → 0%, first buy exempt).
@@ -106,15 +133,24 @@ Connected wallet → click Profile in nav → see live trading stats, reputation
 | PredictionMarket | `0xe9200097cA7d7a48D87ce249B671c36ccB406776` |
 | LickFactory (DEX) | `0xee3A05b788f375C34cF4d6EC63Ef3872D87b62c8` |
 | LickRouter | `0xD0cC6C69162eb0635A7d423aEb2086F1821cA844` |
-| VaultLPSupport (v2, active) | `0xF1Aac85a5F964564e472BF1E0628c536b01809e0` |
-| VaultBuybackBurn (v2, active — burn-to-dead-address) | `0xd22bEf54aD5baeA2C21a80B91E38C5B67Cbb1822` |
+| VaultLPSupportV3 (active — self-healing) | `0xddF07c837a679D8387B843C0D48AF53218684297` |
+| VaultBuybackBurnV3 (active — self-healing, burns to `0xdead`) | `0x207A8a491adf466803F8A71a5C50F3e27bfD1A76` |
+| VaultLPSupport (v2, deprecated) | `0xF1Aac85a5F964564e472BF1E0628c536b01809e0` |
+| VaultBuybackBurn (v2, deprecated) | `0xd22bEf54aD5baeA2C21a80B91E38C5B67Cbb1822` |
 | VaultRecouper (helper) | `0x3b0e57DBd9F80dB7963aa80A1167A224eD5E2b91` |
 | GraduationPool | `0x33e576E95F0d6f6B214F602ec5022Ffed0Eae389` |
 | WMON | `0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A` |
 | Treasury (Safe multisig) | `0x9F3fDE2C42BA3B00110fC4dc3365782dFE2743fA` |
+
+Founder token: **$LICK** `0x0236787a1baaeed46a123fa264a2355eed11d151` — created 2026-06-27, first indexed
+`Transfer` at block 83968296; fees verified flowing to the Safe treasury.
+
 RPC:
-- **Browser (`NEXT_PUBLIC_MONAD_RPC`)**: browser-facing Monad RPC (with automatic fallback to `https://rpc.monad.xyz` and `https://rpc-mainnet.monadinfra.com`).
-- **Server (`MONAD_RPC_URL`) + Keeper (`KEEPER_RPC_URL`)**: server-side Monad RPC (currently Goldsky Edge on Railway; falls back to `NEXT_PUBLIC_MONAD_RPC` if unset). See `frontend/.env.example` for provider history and key-separation notes.
+- **Browser (`NEXT_PUBLIC_MONAD_RPC`)**: public-safe browser RPC, wrapped in a fallback transport
+  (`https://rpc.monad.xyz`, `https://rpc-mainnet.monadinfra.com`, 4s timeouts, batching off for public hosts).
+- **Server (`MONAD_RPC_URL`) + Keeper (`KEEPER_RPC_URL`)**: **Goldsky Edge**. The holder scanner and
+  `/api/trades/[curve]` need large `eth_getLogs` ranges; Goldsky splits them server-side. Falls back to
+  `NEXT_PUBLIC_MONAD_RPC`, then `https://rpc.monad.xyz`, if unset. See `frontend/.env.example`.
 
 ## Previous: Testnet Deployment (Monad chain 10143)
 
@@ -149,21 +185,26 @@ RPC: https://testnet-rpc.monad.xyz
 
 ```
 lick-fun/
+├── HANDOFF.md          Current state for a new session: endpoints, verified numbers, open work
+├── RECOVERY.md         Production recovery runbook (indexer, Railway, workers)
+├── MEMORY.md           Dated session log (newest first)
 ├── contracts/          Foundry project (Solidity contracts, 240 tests)
 │   ├── src/            Contracts (Factory, BondingCurve, FeeRouter, VaultBuybackBurnV3, VaultLPSupportV3, VaultRecouper, IdleLaunchpad, …)
 │   ├── script/         Deploy scripts (DeployMainnet.s.sol — mainnet; DeployVaultsV3.s.sol — V3 vaults; ReconcileVaults.s.sol)
-│   └── test/           20 test files, 240 Forge tests (incl. AuditFixes.t.sol, VaultsV2.t.sol, VaultBuybackBurnV3.t.sol, VaultLPSupportV3.t.sol, VaultRecouper.t.sol, IdleLaunchpad.t.sol)
-├── frontend/           Next.js 15.5 (11 pages, wagmi, RainbowKit)
-│   ├── src/app/        Routes: / /create /discover /how-it-works /markets /profile/[address] /token/[id] /terms /privacy
+│   └── test/           21 test files, 240 Forge tests (incl. AuditFixes.t.sol, VaultsV2.t.sol, VaultBuybackBurnV3.t.sol, VaultLPSupportV3.t.sol, VaultRecouper.t.sol, IdleLaunchpad.t.sol)
+├── frontend/           Next.js 15.5 App Router (wagmi, RainbowKit, Tailwind figma-* tokens)
+│   ├── src/app/        Routes: / /create /discover /how-it-works /markets /profile/[address] /token/[id] /terms /privacy + api/* + sitemap.ts
+│   ├── src/components/ UI + layout + launchpad + reputation + token (TradePanel, PriceChart, CurveChart, Footer, Analytics)
+│   ├── src/lib/        launchpad.ts (gate rules), hooks/, chart/, server/, wagmi/, graphql/
 │   ├── src/instrumentation*  Sentry + instrumentation hooks (env-gated, no-op without DSN)
-│   └── src/components/ UI + layout + reputation + token (TradePanel, PriceChart, CurveChart, Footer, Analytics)
-├── indexer/            Envio HyperIndex v3 config + handlers (5 entities)
-├── reputation/         Off-chain TypeScript scoring engine (12 badges, 3 tiers, Merkle anchor)
-├── .memory/            RAG reference files for Cline (latest 2026-* session notes tracked)
-└── script/             Utility scripts
-    ├── graduation-keeper.ts            Polls CurveGraduate, auto-migrates graduated tokens, auto-executes vaults at 50 MON threshold
-    ├── generate-reconcile-batch.mjs    Recurring Safe-batch generator for stranded-vault-MON reconciliation
-    └── reconcile-vaults.mjs            One-shot Safe-batch generator
+│   ├── tests/          17 node:test tests (chart, WalletConnect QR, holder checkpoint, launch pad gate)
+│   └── CHART_DESIGN.md Chart data contract + browser verification playbook
+├── indexer/            Envio HyperIndex v3 config + handlers (11 entities, 30 tests)
+├── reputation/         Off-chain TypeScript scoring engine (12 badges, 3 tiers, Merkle anchor, 61 tests)
+├── script/             Graduation + vault keeper (Railway service)
+├── telegram-bot/       Telegram group bot + alerts (Railway service)
+├── .memory/            Dated context notes for AI assistants (Cline), newest 2026-12-07
+└── research/           Market/competitor notes (not product code)
 ```
 
 ---
@@ -191,20 +232,33 @@ lick-fun/
 
 ## Quick Start
 
+Requires **Node 22** (frontend/indexer) and **Foundry** (contracts). The repo is a pnpm workspace — install from
+the repository root so the lockfile Railway freezes is the one you test against.
+
 ```bash
-# Frontend (mainnet)
-cd frontend && pnpm install && pnpm dev   # → http://localhost:3010
+# install (repo root)
+pnpm --filter lick-fun-frontend... install --frozen-lockfile
+
+# Frontend — http://localhost:3010
+pnpm --filter lick-fun-frontend dev
+
+# Type-check + tests
+pnpm --filter lick-fun-frontend exec tsc --noEmit
+cd frontend && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs   # 17 tests
 
 # Contracts (Forge)
-cd contracts && forge build
-forge test   # 176 tests, all green
+cd contracts && forge build && forge test        # 240 tests
 
 # Indexer
-cd indexer && pnpm install && pnpm dev
+cd indexer && npm install && npm run build && npm test   # 30 tests; npm run dev for local
 
-# Reputation tests
-cd reputation && pnpm install && pnpm test
+# Reputation engine
+cd reputation && npm ci && npm test              # 61 tests
 ```
+
+Local dev needs a `.env.local` in `frontend/` (copy `frontend/.env.example`). Without
+`NEXT_PUBLIC_ENVIO_GRAPHQL_URL` the app runs in `MOCK_MODE` against fixture data, and without
+`NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` the production build fails.
 
 ---
 
@@ -221,34 +275,44 @@ market caps) from this endpoint — if it's down, the site shows "No tokens yet"
 **Auto-deploy:** ✅ ON — pushing to `main` builds a new deployment and backfills from `start_block: 83961211`.
 
 ### Current Rollout & Endpoints
-- Active public endpoint (with `HolderCandidate` / `LickToken` `Transfer` indexing): `https://indexer.dev.hyperindex.xyz/6dab24c/v1/graphql` (prior `a97af8a` / `7624778` / `062fd48` are superseded or retired).
-- Deployments from `main` include `LickToken` `Transfer` registration and the `HolderCandidate` entity for transfer-only holder discovery across all launchpad tokens. See [`RECOVERY.md`](RECOVERY.md) for verification queries before switching traffic.
+- Active public endpoint: `https://indexer.dev.hyperindex.xyz/6dab24c/v1/graphql` — verified 2026-12-07
+  (`progressBlock 128660179`, `eventsProcessed 739`, 4 `Token` rows). Superseded hashes: `a97af8a`,
+  `7624778`, `062fd48`.
+- Deployments from `main` include `LickToken` `Transfer` registration and the `HolderCandidate` entity, so
+  transfer-only holders are discoverable for **every** launchpad token. Run the probes in
+  [`RECOVERY.md`](RECOVERY.md) before pointing traffic at a new hash.
 
 Notes:
-1. **New deployment = new hash (on Development plan).** Check the Envio dashboard for the active URL after sync finishes. If the GraphQL endpoint changes, update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` on Railway (`lick-fun-frontend`) and redeploy the frontend so Next.js bakes in the new URL (and update `GRAPHQL_URL` / `ENVIO_GRAPHQL_URL` on any active bot or keeper services).
-2. **Re-sync from `start_block`.** `config.yaml` points at mainnet (`chain 143`, `start_block: 83961211`), so each new deployment re-indexes all historical events from deployment. Until a `HolderCandidate`-enabled endpoint is verified and configured, the frontend falls back gracefully on older schemas (and uses `/api/lick-holder-candidates` for the founder LICK token).
-3. **API token.** `ENVIO_API_TOKEN` in `indexer/.env` / `frontend/.env.local` may need regenerating if it was tied to a deleted deployment.
+1. **New deployment = new hash (Development plan).** Each push to `main` re-indexes from `start_block` and
+   produces a new endpoint. Update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` on Railway **and** the compiled fallback in
+   `frontend/src/lib/graphql/client.ts`, plus the bot/keeper variables, then rebuild. There is a full checklist
+   in [`HANDOFF.md` §7](HANDOFF.md#7-build-test-deploy).
+2. **The frontend degrades gracefully.** If `HolderCandidate` is missing from a schema the holder list falls
+   back to known traders + the checked-in LICK backfill and labels itself incomplete; `/api/lick-holder-candidates`
+   keeps discovering $LICK recipients from finalized blocks regardless.
+3. **API token.** `ENVIO_API_TOKEN` in `indexer/.env` may need regenerating if it was tied to a deleted deployment.
 
 ### Redeploy steps
 1. Push to `main` (auto-deploy picks up `indexer/config.yaml`, `indexer/schema.graphql`, handlers, and ABIs).
-2. Wait for the Envio dashboard to finish syncing from block `83961211` and verify `HolderCandidate` and `Trade` queries (see [`RECOVERY.md`](RECOVERY.md)).
+2. Wait for the Envio dashboard to finish syncing from block `83961211`; verify `Token`, `Trade` and
+   `HolderCandidate` with the probes in [`RECOVERY.md`](RECOVERY.md).
 3. Copy the **new GraphQL endpoint** from the Envio dashboard.
-4. Update `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` in Railway (`lick-fun-frontend`) and trigger a rebuild/redeploy (and update `frontend/.env.local` locally).
+4. Update every consumer (frontend Railway variable + `DEFAULT_ENVIO_URL`, bot `GRAPHQL_URL`, keeper
+   `ENVIO_GRAPHQL_URL`, `.env.example` files, README/HANDOFF/RECOVERY) and redeploy the frontend so Next.js
+   bakes in the new URL.
 
 > Note: `envio deploy` CLI is broken on Node v24 (needs Node ≤22) — deploy via the dashboard UI.
 
-# Mainnet deploy (requires contracts/.env with PRIVATE_KEY + MULTISIG_ADDR)
-cd contracts && forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $MAINNET_RPC_URL --broadcast --legacy
-```
-
 ---
 
-## License
+## Contract deployment
 
-Proprietary — see [LICENSE](LICENSE).
-├── indexer/            Envio HyperSync (TypeScript + GraphQL)
-├── reputation/         Off-chain reputation engine (TypeScript, 61 tests)
-└── frontend/           Next.js 15.5 (11 pages, wagmi, RainbowKit)
+Contracts are already deployed on mainnet (addresses above) and must not be redeployed casually. The original
+deploy command, for reference only:
+
+```bash
+# requires contracts/.env with PRIVATE_KEY + MULTISIG_ADDR
+cd contracts && forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $MAINNET_RPC_URL --broadcast --legacy
 ```
 
 ---
@@ -260,8 +324,8 @@ Factory (owner = Safe multisig, transferOwnership)
 ├── LickToken              Pure ERC-20, 1B supply per token
 ├── BondingCurve           CPMM, 2% fee, anti-sniping, graduation at 100K MON
 ├── FeeRouter              Preset + custom splits, onlyFactoryOrOwner config, pull-payment fallback
-├── VaultLPSupport         LP support vault v2 (owner-sweep, immutable Safe owner, 5% slippage, executes at 50 MON/token)
-├── VaultBuybackBurnV2     Buyback & burn vault v2 (burn-to-dead-address — works with any ERC20, replaces V1 which required non-existent token.burn())
+├── VaultLPSupportV3        LP support vault v3 (self-healing reconcileUntracked, owner-sweep, 5% slippage, executes at 50 MON/token) — active
+├── VaultBuybackBurnV3      Buyback & burn vault v3 (burns to 0xdead, ERC20-compatible, reconcileUntracked removes the legacy raw-send gap) — active
 ├── VaultRecouper          Permissionless helper — re-attributes raw-sent vault MON to per-token mapping
 ├── VestingController      Dev allocation (0d vest, Phase 2 — not wired on mainnet)
 └── GraduationRouter       Migration: skim donations → assert reserves → LP burned to 0xdead
@@ -297,7 +361,7 @@ ProfileRegistry            Wallet linking (0.1 MON bond, checked refund, anchor 
 
 ### API security
 - `upload-token` + `register-metadata` require EIP-191 wallet signature (prevents bucket spam + metadata overwrite)
-- Rate limiting middleware on all 6 `/api/*` routes (10 req/min uploads, 20 req/min writes, 60 req/min default)
+- Rate limiting middleware on all `/api/*` routes (10 req/min uploads, 20 req/min writes, 60 req/min default)
 - `upload-profile` + `register-profile` already required EIP-191 from launch
 - File-upload validation: 5 MB cap, MIME + extension allowlist, atomic JSON writes
 - All Storj indexes are key-deduped; profile metadata uses per-wallet signature-gated writes
@@ -325,10 +389,10 @@ ProfileRegistry            Wallet linking (0.1 MON bond, checked refund, anchor 
 | + | Phase 3: USD MCap display (CoinGecko), founder banner, profile name/avatar | ✅ done |
 | + | Phase 3b: Dev pre-buy model (100% supply to curve, slippage control) | ✅ done |
 | + | Phase 3c/d: USD MC on all cards, social links on profiles | ✅ done |
-| + | **Mainnet security audit** — 29 findings, all fixed, 164 tests green | ✅ done |
+| + | **Mainnet security audit** — 29 findings, all fixed, 240 tests green | ✅ done |
 | + | **Mainnet deploy** (chain 143, block 83961211, Safe multisig treasury) | ✅ **LIVE** |
-| + | Envio indexer → mainnet (chain 143, block 83961211, endpoint 062fd48) | ✅ done |
-| + | **Indexer redeploy (2026-08-23)** — free-plan deletion; redeployed via git push, new endpoint `062fd48` | ✅ done |
+| + | Envio indexer → mainnet (chain 143, block 83961211, auto-deploy from `main`) | ✅ done |
+| + | **Indexer redeploy (2026-08-23)** — Development-plan deletion; redeployed via git push (`062fd48`, superseded) | ✅ done |
 | + | Founder token LICK created · fees verified to Safe · banner live | ✅ done |
 | + | P0 security: upload-token + register-metadata EIP-191 auth | ✅ done |
 | + | Rate limiting middleware on all API routes | ✅ done |
@@ -349,29 +413,54 @@ ProfileRegistry            Wallet linking (0.1 MON bond, checked refund, anchor 
 | + | Sitewide RPC optimizations: fallback RPC transports, Multicall3 configuration on Monad, infinite metadata caching (`useTokensMeta`/`useTokenMeta`), consolidated `usePairReserves` multicall, holder query caps (150 traders), aligned balance query polling | ✅ done |
 | + | **V3 self-healing vaults (2026-08-23)** — VaultBuybackBurnV3 + VaultLPSupportV3 deployed + wired (Safe setVaults() executed), `reconcileUntracked()` makes buyback-and-burn autonomous (resolves AUDIT_PREAUDIT.md H-01), Railway keeper env updated (VAULT_IS_V3=true) | ✅ done |
 | + | **nad.fun-style chart overhaul (2026-08-23)** — candles default, price header (PRICE USD/MON/FDV), timeframe-scoped stats grid, last-price line fixed across chart modes, V3 vaults labeled non-clickable in trading feed | ✅ done |
+| + | **Chart rebuild (2026-12-06)** — readable price scales, independent price/FDV + MON/USD quoting, verified canvas axes (`e4ddb3d`) | ✅ done |
+| + | **WalletConnect fixed (2026-12-06)** — QR renders again via Cuer 0.0.4 override + network switching (`507c24c`) | ✅ done |
+| + | **Holders + trade history restored (2026-12-06)** — Envio `HolderCandidate`, full LICK `Transfer` backfill (236 logs → 40 recipients), finalized-block incremental scanner, on-chain supply verification, keyset-paginated Trades (`3bcba85`, `56f269d`, `cbcb2ef`) | ✅ done |
+| + | **Server RPC → Goldsky Edge** — large `eth_getLogs` split server-side; scanner + trades route read `MONAD_RPC_URL` | ✅ done |
+| + | **Indexer endpoint `6dab24c`** — default in code, verified with `HolderCandidate`, CORS and `_meta` progress (`585b383`) | ✅ done |
+| + | **Homepage cleanup (2026-12-06)** — removed the hero block and “MONAD LIVE” pill (`3c11382`) | ✅ done |
+| + | **Launch pad gate (2026-12-07)** — founder token only until it graduates; gate UI, hidden-token deep links blocked, sitemap filtered, 6 unit tests (`f43ff9c`) | ✅ done |
+| + | **Docs refresh (2026-12-07)** — `HANDOFF.md`, README, RECOVERY, MEMORY, env examples reconciled with production | ✅ done |
 | -> | ProfileRegistry + VestingController mainnet deploy (Phase 5) | pending |
-240 Forge tests · 61 vitest tests · All green
+
+240 Forge · 61 reputation (vitest) · 30 indexer · 17 frontend (`node --test`) — all green.
 
 ---
 
 ## Running Locally
 
-```bash
-cd contracts && forge build && forge test
-cd indexer && envio dev
-cd reputation && pnpm install && pnpm test
-cd frontend && pnpm install && pnpm run dev   # localhost:3001
-```
+See [Quick Start](#quick-start). Two things bite people:
+
+- install from the **repository root** (`pnpm --filter lick-fun-frontend... install`), not inside `frontend/`;
+- `frontend` dev/start both use **port 3010** (`next dev -p 3010`, `next start -p 3010`).
+
+Without `NEXT_PUBLIC_ENVIO_GRAPHQL_URL` the app runs in `MOCK_MODE` (fixture tokens, gate bypassed); without
+`NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` the production build fails at the `/how-it-works` prerender.
 
 ---
 
 ## Market Cap & Price Math
 
+Prices come from the curve's virtual reserves (`frontend/src/lib/wagmi/contracts.ts` → `getTokenPrice`), not
+from `realMon / soldTokens`. USD is an estimate at the latest MON/USD rate.
+
 ```typescript
-const priceInMon = token.realMon / token.soldTokens   // guard: soldTokens === 0n -> show dash
-const mcInMon    = priceInMon * 1_000_000_000n
-const mcInUsd    = mcInMon * MON_USD_PRICE            // env var: NEXT_PUBLIC_MON_USD_PRICE
-const volume     = token.totalBuyVolume + token.totalSellVolume
+const reserveTokens = 477_000_000e18 - soldTokens        // virtual token reserve left
+const reserveMon    =  80_000_000e18 + realMon           // virtual MON reserve
+const monPerToken   = Number(reserveMon) / Number(reserveTokens)   // MON per token
+const marketCapMon  = monPerToken * 1_000_000_000        // FDV on the full 1B supply
+const marketCapUsd  = marketCapMon * monUsd              // MON/USD from /api/mon-price (120s cache)
+const progress      = realMon / (100_000e18) * 100       // graduation progress, cap 100
+const volume        = totalBuyVolume + totalSellVolume
 ```
+
+Envio stores `name`/`symbol` as empty strings; the frontend resolves them on-chain with `useTokensMeta`
+(multicall, cached for the session).
+
+---
+
+## License
+
+Proprietary — see [LICENSE](LICENSE).
 
 Built for Monad. Reputation over hype.

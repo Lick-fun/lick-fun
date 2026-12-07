@@ -1,3 +1,90 @@
+# Session Memory — 2026-12-07 (newest) — Launch pad gated to the founder token + full docs refresh
+
+> Canonical current state lives in [`HANDOFF.md`](HANDOFF.md). This entry is the narrative of how we got here.
+
+## Task
+User: "Permanently remove all other tokens other than founder token on the platform. I would like the website
+to say the launch platform opens when founder token graduates or something worded better." Then: "Update all
+docs and readme so there's nothing stale — be able to start a new chat with exact context."
+
+## What changed (launch pad gate)
+- **`frontend/src/lib/launchpad.ts`** (new, pure): `FOUNDER_TOKEN_ADDRESS` (`NEXT_PUBLIC_FOUNDER_TOKEN_ADDRESS`
+  or `0x0236…d151`), `GRADUATION_THRESHOLD_MON = 100_000`, `isLaunchpadOpen`, `isFounderToken`,
+  `isTokenListed` (founder always listed → before graduation nothing else → after graduation only tokens
+  created *after* `graduatedAt`), `listedTokens`, `launchpadProgress`, `raisedMon`, `launchpadStatusLine`.
+- **`frontend/src/lib/hooks/useLaunchpad.ts`** (new): reads the founder token through the shared `useToken`
+  cache; exposes `founder`, `open`, `progress`, `raisedMon`, `statusLine`, `filterTokens`.
+- **`frontend/src/components/launchpad/LaunchpadGate.tsx`** (new): compact notice (home/discover) and full card
+  (`/create`) headline **“Launches open when $LICK graduates.”** with a progress bar toward 100,000 MON.
+- **`useAllTokens()`** now filters centrally (so home grid, ticker, Discover and `useAllMarkets` all follow the
+  gate); home also drops ticker trades on hidden tokens (fetches 50 recent trades, keeps the newest 10 listed).
+- **Token detail** deep links to unlisted tokens render “This token isn’t on the platform”.
+- **Profiles** filter Holdings / Tokens Created / Activity by the gate (holdings totals recomputed).
+- **`app/sitemap.ts`** only advertises listed tokens (server-side use of the pure module).
+- **Discover** empty state + mobile create FAB adapt to the gate state.
+- **`frontend/tests/launchpad.test.mjs`** (new): 6 tests — founder always listed, others hidden pre-graduation,
+  pre-graduation tokens stay hidden after graduation, case-insensitive match, progress clamp, `raisedMon`/copy.
+
+## Verified
+- `node --test tests/*.test.mjs` → **17 pass**; `tsc --noEmit` clean; production build green under **pnpm
+  9.15.9** with `--frozen-lockfile` (Cuer override in root `package.json` still honoured).
+- Local prod server + Playwright: home/discover expose only `0x0236…d151`; gate copy shows the live
+  percentage; `/create` has no form inputs; other token page blocked; founder page renders; sitemap only
+  founder.
+- Deployed `f43ff9c`; both Railway services reported success. Live checks on https://lickfun.xyz repeated
+  with a clean console. `/markets` shows only the $LICK market (31.9% at the time).
+
+## Docs refresh (same session)
+- New **`HANDOFF.md`** — live infrastructure, verified numbers, gate rules, data architecture, repo map,
+  build/deploy/endpoint-rotation checklists, open work, ground rules.
+- **README.md** — new status block; fixed a corrupted section (stray code fence + duplicated tree + License
+  mid-file); current endpoint/verification; V3 vaults marked active and V2 deprecated; project structure
+  (11 indexer entities, 21 contract test files, 17 frontend tests); Quick Start on port 3010 with root pnpm
+  install; build-pipeline rows for chart/wallet/holders/RPC/gate; real price math (CPMM virtual reserves +
+  `/api/mon-price`, not `realMon/soldTokens`).
+- **RECOVERY.md** — “Current state 2026-12-07” table first, incident snapshot kept as history, pnpm 9.15.9,
+  launch-gate verification steps, worker-variable warning.
+- **script/README.md**, `script/.env.example`, `frontend/.env.example`, `indexer/.env.example` — RPC guidance
+  now Goldsky Edge (was Ankr/Alchemy), mainnet + founder-token variables, current endpoint.
+- `frontend/src/lib/server/rpcClient.ts` + `app/api/trades/[curve]/route.ts` comments — provider references
+  updated (Ankr → Goldsky servery) so the code doesn’t describe dead infrastructure.
+
+## Numbers at 2026-12-07
+- Indexer `6dab24c`: `progressBlock 128660179`, `eventsProcessed 739`, 4 tokens.
+- $LICK: `realMon 29,042.095 MON` (29.0%), `buyCount 151`, `sellCount 76`, not graduated.
+- `/api/lick-holder-candidates`: `throughBlock 128660195`, 42 candidate addresses.
+
+---
+
+# Session Memory — 2026-12-06 — Chart, WalletConnect, indexer restore, holders/trades, Goldsky
+
+Condensed from the session that preceded the launch-pad work (the long-form details are in commit messages).
+
+- **Chart rebuild (`e4ddb3d`)** — Lightweight Charts redesign using nad.fun as the reference: independent
+  price/FDV and MON/USD quoting, latest-MON-rate USD estimates, tick spacing verified by intercepting
+  `CanvasRenderingContext2D.fillText` on `data-testid=trade-chart-canvas`.
+- **WalletConnect (`507c24c`)** — QR renderer crash `invalid border=0` fixed with the Cuer 0.0.4 override;
+  network switching restored.
+- **Indexer restore (`741b142`)** — Envio deployment rebuilt after a failed build; `HolderCandidate` entity and
+  `LickToken.Transfer` registration added in `3bcba85`.
+- **Holders + trades (`3bcba85`, `56f269d`, `cbcb2ef`)** — keyset-paginated trade history; holder discovery
+  from Envio `HolderCandidate` + known traders + curve/pair/dead + a checked-in LICK transfer backfill
+  (236 logs, blocks 83968296→127667630, 40 recipients); incremental finalized-block scanner behind
+  `/api/lick-holder-candidates`; balances + `totalSupply` verified in one multicall at a finalized block.
+  A full log scan proved completeness: 41 unique addresses, 25 with nonzero balances summing to exactly 1B
+  LICK, including a transfer-only wallet holding 1,000,000.
+- **RPC → Goldsky Edge** — chosen for large `eth_getLogs` (Alchemy PAYG unlimited range but 150 MB response
+  cap; QuickNode 10k blocks; Ankr 1k blocks; Dwellir rejected). `MONAD_RPC_URL` updated on Railway; the holder
+  scanner reads it (`SERVER_RPC_URL = MONAD_RPC_URL || NEXT_PUBLIC_MONAD_RPC || rpc.monad.xyz`).
+- **Indexer endpoint `6dab24c` (`585b383`)** — verified for `Token`/`Trade` parity, `HolderCandidate` coverage,
+  CORS `https://lickfun.xyz` and `_meta` progress before becoming the default in `graphql/client.ts`.
+- **Build fix (`b7e6941`)** — Cuer override moved to root `package.json` `pnpm.overrides` (pnpm 9.15.9 ignores
+  `pnpm-workspace.yaml`); regenerated the frontend lockfile.
+- **Homepage cleanup (`3c11382`)** — removed the hero block (“Reputation is the new liquidity” + CTAs) and the
+  “MONAD LIVE” header pill at the user's request.
+
+---
+
 # Session Memory — 2026-08-23 (newest) — V3 vaults live + chart overhaul + docs
 
 ## Task: V3 self-healing vaults activated (buyback-and-burn now autonomous)
@@ -25,7 +112,7 @@
 
 ---
 
-# Session Memory — 2026-08-23 — Sitewide RPC Optimization & Envio Indexer Free-Plan Recovery
+# Session Memory — 2026-08-23 — nad.fun-style chart overhaul (token detail page)
 
 ## Task: nad.fun-style trading chart overhaul (token detail page)
 

@@ -1,16 +1,14 @@
 /**
  * /api/trades/[curve]
  *
- * Server-side API route that fetches CurveBuy + CurveSell logs directly via
- * the Alchemy RPC (viem publicClient.getLogs). This supplements the Envio
- * indexer — any trades the indexer missed will still appear in the token
+ * Server-side API route that fetches CurveBuy + CurveSell logs directly from
+ * the configured server RPC (viem publicClient.getLogs). This supplements the
+ * Envio indexer — any trades the indexer missed will still appear in the token
  * page trade table.
  *
- * Previously this route queried Envio's HyperSync HTTP API to work around
- * Alchemy's free-tier 10-block eth_getLogs range limit. Now that the project
- * runs on Alchemy's Pay-As-You-Go plan (unlimited block range on Monad
- * Mainnet), we query Alchemy directly and no longer need a separate service
- * or API token for this route.
+ * The provider (currently Goldsky Edge via MONAD_RPC_URL) splits large
+ * eth_getLogs ranges server-side, so the full history from a token's deploy
+ * block can be scanned without a separate service or API token.
  *
  * Query params:
  *   tokenId   – lowercase token address (for Trade.token_id)
@@ -34,8 +32,8 @@ const SELL_EVENT = parseAbiItem(
 /* ── Constants ──────────────────────────────────────────────────────────── */
 
 /** Maximum total block lookback regardless of fromBlock param.
- *  At Ankr's 1000-block getLogs cap, each 1k window = 2 requests (buy+sell).
- *  5k blocks = 10 requests ≈ 9s worst case. The indexer is the primary
+ *  Each 1k window = 2 requests (buy+sell); 5k blocks = 10 requests ≈ 9s worst
+ *  case. The indexer is the primary
  *  source; this route only supplements recent gaps. (Was 200k → 50k → 5k:
  *  even 50k meant 100 sequential requests ≈ 35-90s per hit, which piled up
  *  on Railway under concurrent crawlers and contributed to deploy churn.) */
@@ -46,9 +44,11 @@ const MAX_SCAN_SPAN = 5_000n;
 /** Fallback start block: Monad mainnet contract deploy block. */
 const MONAD_DEPLOY_BLOCK = 83_961_211n;
 /**
- * Largest single getLogs window we try before bisecting (RPC audit 2026-08-29;
- * re-tuned for Ankr 2026-08-29: Ankr caps eth_getLogs at exactly 1000 blocks
- * on Monad mainnet — verified empirically, holds on PAYG too).
+ * Largest single getLogs window we try before bisecting.
+ *
+ * An earlier provider (Ankr) capped eth_getLogs at exactly 1,000 blocks;
+ * 1,000 is inside every provider limit we have used since, and bisection
+ * adapts downwards if a provider rejects a window.
  */
 const MAX_LOG_CHUNK = 1_000n;
 /** Floor for adaptive bisection — must be BELOW the RPC's range cap (1000),
@@ -56,12 +56,11 @@ const MAX_LOG_CHUNK = 1_000n;
 const MIN_LOG_CHUNK = 100n;
 
 /**
- * Shared batched server RPC client (lib/server/rpcClient.ts).
+ * Shared server RPC client (lib/server/rpcClient.ts).
  *
- * RPC provider: Ankr Monad mainnet (migrated 2026-08-29). Ankr keys are
- * path-based (no Origin/Referer allowlist), so the same URL works from
- * browser and server — but MONAD_RPC_URL keeps server traffic on its own
- * rate budget, independent of the browser key.
+ * RPC provider: Goldsky Edge via MONAD_RPC_URL — it splits large eth_getLogs
+ * ranges server-side, and MONAD_RPC_URL keeps server traffic on its own rate
+ * budget, independent of the browser RPC.
  */
 const publicClient = getServerRpcClient();
 
@@ -174,8 +173,8 @@ export async function GET(
 
     // Determine fromBlock.
     // When the caller supplies an explicit startBlock (the token's deploy block),
-    // use it directly so we scan the full history — Alchemy PAYG has no
-    // block-range limit on Monad Mainnet, so this is safe.
+    // use it directly so we scan the full history — the provider splits large
+    // eth_getLogs ranges, so this is safe.
     // Only fall back to the MAX_LOOKBACK window when no startBlock was given, to
     // avoid scanning the entire chain history for tokens with no known deploy block.
     const requestedFrom = fromBlockParam

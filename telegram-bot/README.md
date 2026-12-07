@@ -15,6 +15,10 @@ A fully Lickfun-branded Telegram bot for your community group. It does two jobs:
 No changes to the indexer are required — this bot only *reads* the existing
 public GraphQL API.
 
+> **Note (2026-12-07):** the website is launch-pad gated — only the founder token is listed until it graduates.
+> The bot is independent of that gate, so `ENABLE_OTHER_TOKEN_ALERTS=true` can still announce trades on tokens
+> that are hidden on the site. Set it to `false` until $LICK graduates if you want the group to mirror the site.
+
 ---
 
 ## 1. Create the bot with BotFather

@@ -17,7 +17,7 @@
  *   npx tsx graduation-keeper.ts
  *
  * Env vars (create script/.env or set in shell):
- *   KEEPER_RPC_URL              — Monad RPC (dedicated Alchemy provider, PAYG plan)
+ *   KEEPER_RPC_URL              — Monad RPC (server-side; currently Goldsky Edge)
  *   KEEPER_PRIVATE_KEY          — Private key for the funded keeper wallet (0x...)
  *   GRADUATION_ROUTER_ADDR      — GraduationRouter contract address
  *   VAULT_BUYBACK_ADDR          — VaultBuybackBurn v2 contract address
@@ -28,11 +28,11 @@
  *   VAULT_POLL_INTERVAL_MS      — Optional. How often to check vault balances (default 60000ms)
  *
  * Log scanning:
- *   All eth_getLogs / eth_blockNumber calls go straight through the Alchemy RPC
- *   configured via KEEPER_RPC_URL. Alchemy's Pay-As-You-Go plan has no block-range
- *   limit on Monad Mainnet (the old 10-block free-tier cap that previously forced
- *   this keeper onto Envio HyperSync no longer applies), so a single viem
- *   publicClient handles reads, writes, and log queries.
+ *   All eth_getLogs / eth_blockNumber calls go straight through the RPC
+ *   configured via KEEPER_RPC_URL (currently Goldsky Edge, which splits large
+ *   ranges server-side). A single viem publicClient handles reads, writes and
+ *   log queries; the keeper additionally seeds its known-token map from Envio
+ *   at startup so a restart never triggers a full-history rescan.
  *
  * Security:
  *   - execute() is permissionless — keeper wallet only needs gas money.
@@ -193,11 +193,11 @@ const walletClient = createWalletClient({
 /**
  * Maximum block span per getLogs call.
  *
- * Ankr caps eth_getLogs ranges at exactly 1000 blocks on Monad mainnet
- * (empirically verified 2026-08-29: span 1000 → OK, span 1001 → "Block range
- * is too large" — this holds on the PAYG tier too, not just freemium).
- * The old value (500_000) was sized for Alchemy PAYG, which has no range cap;
- * after migrating to Ankr every poll failed with "Block range is too large".
+ * Kept conservative at 1,000 blocks. An earlier provider (Ankr) capped
+ * eth_getLogs at exactly 1,000 blocks on Monad mainnet (verified 2026-08-29:
+ * span 1000 → OK, span 1001 → "Block range is too large"), which forced this
+ * value down from the 500,000 used on Alchemy PAYG. Every provider we use now
+ * accepts 1,000, and the small span keeps each poll's response deterministic.
  */
 const MAX_LOG_CHUNK = 1_000n;
 /** Floor for adaptive bisection — below this, give up on the window. */
@@ -260,7 +260,7 @@ async function getLogsChunked(
 }
 
 
-/** Get the current chain height via the Alchemy RPC. */
+/** Get the current chain height via the keeper RPC. */
 async function getLatestBlock(): Promise<bigint> {
   return publicClient.getBlockNumber();
 }
@@ -284,9 +284,9 @@ const lastUntrackedAlerted = new Map<string, bigint>(); // key = vault address
 
 // ─── Scan checkpoint (custody-audit F-7 pattern) ───────────────────────────
 // syncKnownTokens() used to rescan from START_BLOCK (deploy block, ~84M) on
-// every vault poll. With Ankr's 1000-block getLogs cap that's ~16k requests
-// per cycle. Instead we persist the last fully-scanned block to disk and
-// resume from it. The checkpoint is written ONLY after a fully successful
+// every vault poll. At 1,000 blocks per getLogs call that is ~16k requests per
+// cycle. Instead we persist the last fully-scanned block to disk and resume
+// from it. The checkpoint is written ONLY after a fully successful
 // scan — a partial/failed scan leaves the old checkpoint intact so the next
 // run retries the same window.
 import { readFileSync, writeFileSync } from "fs";
@@ -501,8 +501,9 @@ async function migrate(token: `0x${string}`): Promise<void> {
  *
  * Checkpointed: resumes from the last fully-scanned block (persisted to
  * .keeper-checkpoint.json) instead of rescanning from the deploy block every
- * cycle — critical under Ankr's 1000-block getLogs cap, where a full-history
- * rescan would be ~16k requests per 60s poll.
+ * cycle — a full-history rescan at 1,000 blocks per call is ~16k requests per
+ * 60s poll. Also seeded from Envio at startup so a fresh container (ephemeral
+ * filesystem on Railway) starts caught up.
  */
 async function syncKnownTokens(): Promise<void> {
   if (!FACTORY_ADDR) return;

@@ -43,7 +43,7 @@ Edit `script/.env`:
 
 | Variable | Required | Description |
 |---|---|---|
-| `KEEPER_RPC_URL` | ✅ | Monad mainnet RPC — dedicated Alchemy PAYG endpoint. ⚠️ Must be an UNRESTRICTED Alchemy key (no "Allowed Origins" set) — the keeper is a server-side Node.js process that never sends an Origin/Referer header, so an origin-restricted browser key gets rejected here with "Unspecified origin not on whitelist". Use a separate Alchemy app/key from the frontend's `NEXT_PUBLIC_MONAD_RPC`. See `script/.env.example` for details. |
+| `KEEPER_RPC_URL` | ✅ | Monad mainnet RPC — currently **Goldsky Edge** (server-side; auto-splits large `eth_getLogs` ranges). Any Monad mainnet RPC works, but keep it separate from the frontend's browser RPC so the keeper's 6s polling doesn't share a rate budget. See `script/.env.example`. |
 | `KEEPER_PRIVATE_KEY` | ✅ | Funded keeper wallet private key — use a **dedicated throwaway wallet** |
 | `GRADUATION_ROUTER_ADDR` | ✅ | `0xb2Dc164Ac4eCDDA7Ea2D4115bC122463c65460b2` |
 | `FACTORY_ADDR` | ✅ | `0x9845c5625d9f9C48e17956940485aAAAD168aA10` |
@@ -51,10 +51,10 @@ Edit `script/.env`:
 | `POLL_INTERVAL_MS` | optional | Default `6000` (6 seconds) |
 
 > The keeper reads all logs (`CurveGraduate`, `TokenCreated`) and chain height
-> directly from `KEEPER_RPC_URL` via viem. It previously used Envio HyperSync
-> to work around Alchemy's free-tier 10-block `eth_getLogs` limit — now that
-> the project is on Alchemy PAYG (unlimited range on Monad Mainnet), no
-> separate service or `ENVIO_API_TOKEN` is required for this keeper.
+> directly from `KEEPER_RPC_URL` via viem. Large `eth_getLogs` ranges are why the
+> project moved to a provider that splits them server-side (currently Goldsky Edge);
+> the keeper still seeds its known-token map from Envio at startup (below) so a
+> restart doesn't trigger a full-history rescan.
 
 
 > ⚠️ **Security:** Use a dedicated keeper wallet with only the gas MON it needs. Never reuse your deployer key or Safe signing keys.
@@ -140,20 +140,24 @@ Monitor with `pm2 logs lick-keeper` or your cloud provider's log viewer.
 
 ---
 
-## Vault reconciliation (recurring maintenance)
+## Vault reconciliation (legacy — V3 self-heals)
+
+> **Since 2026-07-18 the live vaults are `VaultBuybackBurnV3` / `VaultLPSupportV3`.** The keeper calls
+> `reconcileUntracked()` every poll cycle, so fees the set-once FeeRouter raw-sends are re-attributed to the
+> per-token mapping automatically and `execute()` fires without manual work. Set `VAULT_IS_V3=true` and point
+> `VAULT_BUYBACK_ADDR` / `VAULT_LP_ADDR` at the V3 addresses.
+>
+> The manual Safe batch below is kept for legacy V1/V2 vault balances (or a one-off stranded amount). It is
+> **not** part of routine operation on V3.
 
 The live `FeeRouter` (`0x5BBe528936E627d33DE36f10d9DB946089b9E903`) predates the
 `receiveForToken(address)` audit fix and can **never be replaced**
 (`Factory.feeRouter` is set-once). It raw-sends every trade fee straight to
 `VaultBuybackBurnV2` / `VaultLPSupport`'s bare `receive()`, which does **not**
 populate the per-token `pendingBurn`/`pendingLP` mapping the keeper's
-`execute()` threshold check relies on. So MON keeps silently accumulating in
-both vaults' aggregate balance without ever being attributed to a specific
-token — the keeper can't see it and `execute()` will never fire for that
-token until it's manually reconciled.
-
-**This means the reconcile step must be repeated periodically for as long as
-this FeeRouter is deployed** (it is not a one-time fix).
+`execute()` threshold check relies on. Without V3's `reconcileUntracked()`,
+MON would keep silently accumulating in a vault's aggregate balance without
+ever being attributed to a specific token.
 
 ### Regenerating the reconcile batch
 
@@ -200,8 +204,10 @@ beyond executing the Safe batch.
 |---|---|
 | GraduationRouter | `0xb2Dc164Ac4eCDDA7Ea2D4115bC122463c65460b2` |
 | Factory | `0x9845c5625d9f9C48e17956940485aAAAD168aA10` |
-| VaultBuybackBurnV2 | `0xd22bEf54aD5baeA2C21a80B91E38C5B67Cbb1822` |
-| VaultLPSupport | `0xF1Aac85a5F964564e472BF1E0628c536b01809e0` |
+| VaultBuybackBurnV3 (active) | `0x207A8a491adf466803F8A71a5C50F3e27bfD1A76` |
+| VaultLPSupportV3 (active) | `0xddF07c837a679D8387B843C0D48AF53218684297` |
+| VaultBuybackBurnV2 (deprecated) | `0xd22bEf54aD5baeA2C21a80B91E38C5B67Cbb1822` |
+| VaultLPSupportV2 (deprecated) | `0xF1Aac85a5F964564e472BF1E0628c536b01809e0` |
 | VaultRecouper | `0x3b0e57DBd9F80dB7963aa80A1167A224eD5E2b91` |
 | Multisig Safe | `0x9F3fDE2C42BA3B00110fC4dc3365782dFE2743fA` |
 | Chain | Monad Mainnet (143) |

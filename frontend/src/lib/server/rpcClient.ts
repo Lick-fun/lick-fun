@@ -9,25 +9,22 @@
  *    handling (or SWR retries client-side) covers recovery.
  *
  * ⚠️ **JSON-RPC batching is deliberately DISABLED here** (batch: false).
- * Ankr has an undocumented quirk (empirically characterized 2026-08-30 with
- * raw JSON-RPC probes): when MULTIPLE eth_getLogs calls travel in one
- * JSON-RPC batch (single HTTP request), the SUM of their block spans must be
- * ≤ 999 blocks — otherwise every getLogs after the first fails with "Block
- * range is too large" (-32062), even though each individual request is well
- * under the 1000-block cap. Verified: 2×499 OK, 2×500 fails; 3×333 OK,
- * 3×334 fails; single (unbatched) 1000-block getLogs OK. Other methods
- * (eth_call, eth_getBalance, eth_blockNumber) batch fine.
+ * It used to be forced by an Ankr quirk (characterized 2026-08-30 with raw
+ * JSON-RPC probes): when MULTIPLE eth_getLogs calls travelled in one batch,
+ * the SUM of their block spans had to be ≤ 999 blocks or every getLogs after
+ * the first failed with "Block range is too large" (-32062). Verified then:
+ * 2×499 OK, 2×500 fails; 3×333 OK, 3×334 fails; a single unbatched
+ * 1000-block getLogs was fine.
  *
- * The trades route fires BUY+SELL getLogs in parallel (Promise.all), which
- * viem's batch transport coalesces into one HTTP request → guaranteed
- * rejection → recursive bisection → 60s+ responses. With batching off, each
- * getLogs leaves as its own request and the 1000-block cap applies per
- * request as expected.
+ * Batching stays off on purpose: callers (the trades route fires BUY+SELL
+ * getLogs in parallel) get one HTTP request per range, so range limits and
+ * rate limits are applied per call and a provider's batching behaviour can't
+ * silently merge them.
  *
- * RPC provider: Ankr Monad mainnet (migrated 2026-08-29). Ankr keys are
- * path-based (no Origin/Referer allowlist), so the same URL works from
- * browser and server — but prefer the server-only MONAD_RPC_URL so browser
- * and server traffic have independent rate budgets.
+ * RPC provider: Goldsky Edge (server-only). It auto-splits large
+ * eth_getLogs ranges, which is why the holder scanner and the trades backfill
+ * can scan full history. Prefer MONAD_RPC_URL so browser and server traffic
+ * have independent rate budgets and keys.
  *
  * NOTE: lives under lib/server/ and is only imported from server code
  * (API routes / server helpers) — never from client components.

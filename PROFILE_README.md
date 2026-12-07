@@ -1,4 +1,4 @@
-﻿# Lickfun.xyz
+# Lickfun.xyz
 
 A meme lake on liquidity fun. Social-first token launchpad on Monad with earned creator reputation.
 
@@ -6,33 +6,39 @@ A meme lake on liquidity fun. Social-first token launchpad on Monad with earned 
 
 ## What is Lickfun.xyz?
 
-Lickfun.xyz is a token launchpad where your on-chain behavior is your content. No open posting feed. No shilling. Creators build a portable reputation score from their actual track record — graduation rates, trader diversity, cumulative volume — and that score unlocks real platform benefits.
+Lickfun.xyz is a token launchpad where your on-chain behavior is your content. No open posting feed. No
+shilling. Creators build a portable reputation score from their actual track record — graduation rates, trader
+diversity, cumulative volume — and that score reflects real platform history.
 
-Tokens launch on a bonding curve, graduate to a built-in V2-style DEX at 100K MON, and LP tokens are burned to `0xdead` at graduation — permanent liquidity, zero rug risk.
+Tokens launch on a bonding curve, graduate to a built-in V2-style DEX at 100,000 MON, and LP tokens are burned
+to `0xdead` at graduation — permanent liquidity, zero rug risk.
 
 ---
 
-## Current Stage: Live on Mainnet
+## Current Stage: Live on Mainnet — launch pad gated
+
+**Since 2026-12-07 the platform lists only the founder token, `$LICK`.** It is at **29.0%** of its 100,000 MON
+graduation threshold. The moment it graduates, the launch pad opens and anyone can create a token; until then
+`/create` and every listing surface say *“Launches open when $LICK graduates.”* Tokens created before the pad
+opens stay hidden permanently.
 
 | What's done | Status |
 |---|---|
-| Solidity contracts (3 audit passes, 240 tests) | done |
-| Envio HyperSync indexer (live GraphQL, 7 event handlers) | done |
+| Solidity contracts (4 audit passes, 240 tests) | done |
+| Envio HyperIndex v3 indexer (live GraphQL, `HolderCandidate` + `Trade` entities) | done |
 | Off-chain reputation engine (9-factor sigmoid, 61 tests) | done |
-| FeeRouter tier system (Starter / Creator Extra / Creator + LP Support / Custom) — reputation-gated | done |
+| FeeRouter custom fee splits (buyback & burn / LP support / creator / gift) | done |
 | LP burned to 0xdead at graduation | done |
-| Factory onlyOwner gates + failure-tolerant fee routing | done |
-| **V3 self-healing vaults** — buyback-and-burn + LP support now autonomous via `reconcileUntracked()` (resolves AUDIT_PREAUDIT.md H-01) | done |
-| Frontend (wagmi, RainbowKit, Figma design tokens) | done |
-| USD market cap display (CoinGecko feed) | done |
-| Founder-first-token launch (pinned banner via env var) | done |
-| Profile custom name + avatar (wallet-signed, IPFS) | done |
-| Ticker redesigned as full-width auto-scrolling marquee | done |
-| Charts default to MCap + USD view | done |
-| Chart overhaul — nad.fun-style trading chart (candles default, price header, timeframe-scoped stats grid) | done |
-| 24h % change bug fixed (was storing raw old price) | done |
-| Token names now display in ticker + markets (GraphQL join) | done |
-| About page rewritten in buyer-friendly language | done |
+| **V3 self-healing vaults** — autonomous buyback-and-burn + LP support via `reconcileUntracked()` | done |
+| Frontend (Next.js 15, wagmi, RainbowKit, Figma design tokens) | done |
+| USD market cap + MON/USD via cached CoinGecko proxy | done |
+| Founder token launch + pinned banner | done |
+| Profile custom name/avatar/socials (wallet-signed, Storj-backed) | done |
+| Ticker + Discover + Markets with live indexer data | done |
+| nad.fun-style trading chart (candles default, PRICE USD/MON/FDV, timeframe stats) | done |
+| **Holders** — every ERC-20 `Transfer` recipient, balances verified against on-chain supply | done |
+| **Trade history** — keyset-paginated, explorer-linked | done |
+| **Launch pad gate** — founder token only until graduation | done |
 | **Mainnet launch** | ✅ **LIVE** (2026-06-27, chain 143) |
 
 ---
@@ -41,35 +47,31 @@ Tokens launch on a bonding curve, graduate to a built-in V2-style DEX at 100K MO
 
 | Layer | Tech |
 |---|---|
-| Chain | Monad (EVM, 10,000 TPS) |
+| Chain | Monad mainnet (chain 143) |
 | Contracts | Solidity 0.8.27, Foundry, OpenZeppelin |
-| Indexer | Envio HyperSync v3 (TypeScript + GraphQL) |
-| Frontend | Next.js 15, wagmi, RainbowKit, Tailwind CSS |
-| Images | Pinata IPFS (server-side JWT, gateway fallback cycling) |
-| Reputation | Off-chain TypeScript engine, Merkle-anchored on-chain daily (Stage 6 — not yet wired) |
+| Indexer | Envio HyperIndex v3 — hosted, `https://indexer.dev.hyperindex.xyz/6dab24c/v1/graphql` |
+| Server RPC | Goldsky Edge (large `eth_getLogs` split server-side) |
+| Frontend | Next.js 15.5 (App Router), wagmi, RainbowKit, Tailwind CSS, Lightweight Charts |
+| Metadata/images | Storj S3-compatible storage (wallet-signed writes) |
+| Reputation | Off-chain TypeScript engine; Merkle anchoring on-chain is Stage 6 (not yet wired) |
 
 ---
 
-## Contracts (Monad Testnet, chain 10143)
-
-Phase 1:
+## Mainnet contracts (chain 143)
 
 | Contract | Address |
 |---|---|
-| Factory | `0xe5a63a3496952bb12e4802264244d476a8f36eed` |
-| GraduationPool | `0x5c9CFaBf0E94f1ACF37A77a6f21B1e5acfD20568` |
-| ProfileRegistry | `0xc21d440e717a8E5637a2628B8f5AA5430e17e82E` |
-| LickFactory (DEX) | `0x6848A334f9f7C2Cd5a2b34580EcC05F1616bAE48` |
+| Factory | `0x9845c5625d9f9C48e17956940485aAAAD168aA10` |
+| FeeRouter | `0x5BBe528936E627d33DE36f10d9DB946089b9E903` |
+| GraduationRouter | `0xb2Dc164Ac4eCDDA7Ea2D4115bC122463c65460b2` |
+| PredictionMarket | `0xe9200097cA7d7a48D87ce249B671c36ccB406776` |
+| LickFactory (DEX) | `0xee3A05b788f375C34cF4d6EC63Ef3872D87b62c8` |
+| LickRouter | `0xD0cC6C69162eb0635A7d423aEb2086F1821cA844` |
+| VaultBuybackBurnV3 (active) | `0x207A8a491adf466803F8A71a5C50F3e27bfD1A76` |
+| VaultLPSupportV3 (active) | `0xddF07c837a679D8387B843C0D48AF53218684297` |
+| Treasury (Safe multisig) | `0x9F3fDE2C42BA3B00110fC4dc3365782dFE2743fA` |
 
-Phase 2:
-
-| Contract | Address |
-|---|---|
-| Factory | `0x0Ba732dd3072764634bC410914b2D4e9fA7c0862` |
-| FeeRouter | `0x1bC6FA459AE10738A5bFeDD08239386C2d3dec4f` |
-| GraduationRouter | `0xd7cdb6D52f76EcaF226A32111CB6A2681a186Ca1` |
-| VaultLPSupport | `0x8fD0e571721a3FB1Fd140676E4d248a195FbC670` |
-| VaultBuybackBurn | `0x5094a0Dbae5FdAE06D495171944daefB01570415` |
+Founder token: **$LICK** `0x0236787a1baaeed46a123fa264a2355eed11d151`
 
 ---
 
@@ -77,7 +79,9 @@ Phase 2:
 
 [github.com/Lick-fun/lick-fun](https://github.com/Lick-fun/lick-fun)
 
-136 Forge tests · 58 vitest tests · 13 contracts · 9 pages · All green
+240 Forge tests · 61 reputation tests · 30 indexer tests · 17 frontend tests · All green
+
+Start with [`HANDOFF.md`](HANDOFF.md) for the exact current state and open work.
 
 ---
 

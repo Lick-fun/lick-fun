@@ -1,0 +1,94 @@
+# 2026-12-07 - Launch pad gate to the founder token + docs refresh
+# For Cline: context for any future chat that opens on this repo.
+# Canonical current state: HANDOFF.md at the repo root.
+
+=============================================================================
+CONTEXT
+=============================================================================
+Production was restored in the preceding session (2026-12-06): chart rebuild,
+WalletConnect fix, indexer restore, full holder discovery + paginated trade
+history, server RPC moved to Goldsky Edge, indexer endpoint 6dab24c.
+
+The user then asked: "Permanently remove all other tokens other than founder
+token on the platform. I would like the website to say the launch platform
+opens when founder token graduates or something worded better." Follow-up:
+"Update all docs and readme so there's nothing stale — be able to start a new
+chat with exact context."
+
+=============================================================================
+SHIPPED (commit f43ff9c)
+=============================================================================
+- frontend/src/lib/launchpad.ts (new, pure): FOUNDER_TOKEN_ADDRESS,
+  GRADUATION_THRESHOLD_MON = 100_000, isLaunchpadOpen, isFounderToken,
+  isTokenListed (founder always listed -> nothing else before graduation ->
+  after graduation only tokens created after graduatedAt),
+  listedTokens, launchpadProgress, raisedMon, launchpadStatusLine.
+- frontend/src/lib/hooks/useLaunchpad.ts (new): founder token via the shared
+  useToken cache; exposes open/progress/raisedMon/statusLine/filterTokens.
+- frontend/src/components/launchpad/LaunchpadGate.tsx (new): compact notice
+  (home, discover) and full card (/create). Headline:
+  "Launches open when $LICK graduates." + progress bar to 100,000 MON.
+- useAllTokens() now filters centrally, so home grid, ticker, Discover and
+  useAllMarkets all follow the gate. Home fetches 50 recent trades and keeps
+  the newest 10 on listed tokens.
+- Token detail route blocks deep links to unlisted tokens.
+- Profile page filters Holdings / Tokens Created / Activity (totals recomputed).
+- app/sitemap.ts lists only listed tokens.
+- frontend/tests/launchpad.test.mjs (new): 6 tests.
+
+=============================================================================
+VERIFICATION
+=============================================================================
+- Frontend: 17 node --test tests pass; tsc --noEmit clean; production build
+  green under pnpm 9.15.9 with --frozen-lockfile.
+- Local prod server + Playwright: only 0x0236787a1baaeed46a123fa264a2355eed11d151
+  links on home/discover; gate copy shows live %; /create has zero form inputs;
+  other token page blocked; founder page renders; sitemap founder-only.
+- Railway: both services reported success for f43ff9c.
+- Live https://lickfun.xyz: same checks, console clean. /markets showed only the
+  $LICK market (31.9% at the time).
+- Indexer 6dab24c at 2026-12-07: progressBlock 128660179, eventsProcessed 739,
+  4 tokens. LICK realMon 29,042.095 MON (29.0%), buyCount 151, sellCount 76.
+- /api/lick-holder-candidates: throughBlock 128660195, 42 candidate addresses.
+
+=============================================================================
+DOCS UPDATED IN THIS SESSION
+=============================================================================
+- HANDOFF.md (new) — live infra, verified numbers, gate rules, data
+  architecture, repo map, build/deploy/endpoint-rotation checklists, open work.
+- README.md — new status block; repaired a corrupted section; current endpoint;
+  V3 vaults active / V2 deprecated; structure + test counts; Quick Start (root
+  pnpm install, port 3010); build-pipeline history; real price math.
+- RECOVERY.md — current-state table first, incident runbook kept as history,
+  pnpm 9.15.9, launch-gate verification, worker-variable warning.
+- MEMORY.md — entries for 2026-12-06 and 2026-12-07.
+- PROFILE_README.md — mainnet addresses, current stack, gate + test counts.
+- script/README.md, script/.env.example, frontend/.env.example,
+  indexer/.env.example — Goldsky Edge, mainnet env values, founder token var.
+- Code comments in lib/server/rpcClient.ts, api/trades/[curve]/route.ts,
+  lib/wagmi/config.ts, lib/server/resolveTokenMeta.ts, script/graduation-keeper.ts
+  no longer claim Ankr/Alchemy as the current provider.
+
+=============================================================================
+GOTCHAS
+=============================================================================
+- pnpm 9.15.9 on Railway ignores pnpm-workspace.yaml overrides; the Cuer
+  override must stay in root package.json -> pnpm.overrides.
+- NEXT_PUBLIC_* vars are baked at build time; changing one needs a redeploy.
+- NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID is required for next build.
+- Every Envio redeploy changes the endpoint hash; Development-plan deployments
+  are deleted after 30 days. Update frontend variable + DEFAULT_ENVIO_URL +
+  bot/keeper vars + docs.
+- Envio stores empty name/symbol; frontend resolves on-chain via useTokensMeta.
+
+=============================================================================
+OPEN
+=============================================================================
+1. Envio hash rotation (30-day Development plan).
+2. Confirm Railway Variables for telegram-bot (GRAPHQL_URL) and keeper
+   (ENVIO_GRAPHQL_URL) point at 6dab24c.
+3. Header "Launch" CTA still links to the gated /create — relabel or hide?
+4. telegram-bot ENABLE_OTHER_TOKEN_ALERTS=true can alert on hidden tokens.
+5. Real-phone WalletConnect scan/approve untested.
+6. Post-graduation DEX swaps are not indexed as Trade.
+7. ProfileRegistry + VestingController mainnet deploy (Phase 5) still pending.

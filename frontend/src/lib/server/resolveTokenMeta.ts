@@ -20,10 +20,9 @@
 
 import { getServerRpcClient } from "@/lib/server/rpcClient";
 
-// Shared batched server RPC client (lib/server/rpcClient.ts). RPC provider:
-// Ankr Monad mainnet (migrated 2026-08-29) — path-based key, no Origin
-// allowlist, so it works server-side. MONAD_RPC_URL keeps server traffic on
-// its own rate budget, independent of the browser key.
+// Shared server RPC client (lib/server/rpcClient.ts). RPC provider: Goldsky
+// Edge via MONAD_RPC_URL — server-side only, so server traffic has its own
+// rate budget independent of the browser RPC.
 const client = getServerRpcClient();
 
 const ERC20_NAME_SYMBOL_ABI = [
