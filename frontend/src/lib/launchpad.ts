@@ -8,6 +8,9 @@
  *
  * Kept pure and dependency-free so the rules can be unit tested and reused by
  * both client components and the server-rendered sitemap.
+ *
+ * Live progress comes from the founder token's indexed `realMon`; when it
+ * graduates the gate opens on the next data refresh — no redeploy needed.
  */
 
 /** Founder token (LICK) — env override, with the deployed mainnet address as fallback. */
